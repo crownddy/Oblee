@@ -5,6 +5,8 @@ import { EventCard } from "@/components/events/EventCard";
 import { FeaturedCarousel } from "@/components/events/FeaturedCarousel";
 import { Pager } from "@/components/events/Pager";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { PullToRefresh } from "@/components/ui/PullToRefresh";
+import { refreshDiscoveryAction } from "@/lib/actions/discovery";
 import { getViewer } from "@/lib/auth/session";
 import { listFeaturedEvents, listPublishedEvents } from "@/lib/services/events";
 import {
@@ -48,6 +50,7 @@ export async function DiscoverScreen({
     <div className="page">
       <SiteHeader signedIn={Boolean(viewer)} displayName={viewer?.profile?.fullName} />
       <div className="body">
+        <PullToRefresh refresh={refreshDiscoveryAction} />
         <div className="pad">
           {mode === "home" ? <h1 className="pgt">Discover events around you</h1> : null}
 

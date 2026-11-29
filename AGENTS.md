@@ -59,6 +59,14 @@ Access rules:
   query-behaviour tests there, not against the demo filter.
 - Discovery never shows the past: without an explicit date the query is bounded by `starts_at >= now`,
   and an explicit date/Today/Weekend range replaces that bound. Category and date are ANDed.
+- Pull-to-refresh is `PullToRefresh` (`src/components/ui/PullToRefresh.tsx`), mounted as the first child
+  of `.body` on the shared `DiscoverScreen` so Home and Explore both get it. It attaches native
+  non-passive `touchmove` listeners to that parent (React's own are passive, so `preventDefault` would
+  not stop iOS overscroll) and only engages on a vertical pull at `scrollTop === 0`, leaving horizontal
+  carousel swipes and ordinary scrolling alone. The server half is `refreshDiscoveryAction`
+  (`src/lib/actions/discovery.ts`): it probes the catalogue, then calls `next/cache` `refresh()` so the
+  re-rendered route ships in the same round trip. Do not add a second `router.refresh()`; that would
+  duplicate the request.
 - The settings Appearance card is a disclosure (`AppearanceSection`): collapsed by default, a real
   `<button>` with `aria-expanded`/`aria-controls`, wrapping the existing `AppearancePicker` and
   `THEMES`. Never add a second theme selector or theme list.
