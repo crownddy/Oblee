@@ -79,7 +79,7 @@ publish succeeded.
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | yes | Supabase project URL (Project Settings → API) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | Supabase anon/public key. Safe in the browser; RLS still applies |
-| `NEXT_PUBLIC_SITE_URL` | optional | Canonical origin for auth emails, canonicals, `robots.txt`, `sitemap.xml` and structured data. On Vercel it falls back to the project's production domain, and a localhost value is ignored there |
+| `NEXT_PUBLIC_SITE_URL` | optional | Canonical origin for auth emails, canonicals, `robots.txt`, `sitemap.xml` and structured data. On Vercel it falls back to the project's production domain or the host serving the request, and a localhost value is ignored there |
 | `GOOGLE_SITE_VERIFICATION` | optional | Google Search Console HTML-tag token. Rendered only when set; never commit a value |
 | `ALLOWED_DEV_ORIGINS` | optional | Comma-separated extra origins allowed to hot-reload in development |
 
@@ -222,7 +222,7 @@ first HTML response. Signed-in pages send `noindex` and are also disallowed in `
 | Piece | Where | Behaviour |
 | --- | --- | --- |
 | `robots.txt` | `src/app/robots.ts` | Allows `/`, disallows `/admin`, `/settings`, `/saved`, `/profile`, `/auth/` and `/events/*/edit`, and points at the sitemap |
-| `sitemap.xml` | `src/app/sitemap.ts` | Home, `/explore`, `/privacy`, `/terms`, plus every published and public event; rebuilt hourly (`revalidate = 3600`) |
+| `sitemap.xml` | `src/app/sitemap.ts` | Home, `/explore`, `/privacy`, `/terms`, plus every published and public event; generated per request so every URL uses the host that served the file |
 | Canonicals | `src/lib/seo.ts` | One canonical per page; tracking parameters (`utm_*`, `fbclid`, `gclid`) are dropped, `q`/`cat`/`date`/`page` are kept |
 | Filtered home views | `src/app/(main)/page.tsx` | `noindex, follow` — a filtered home URL repeats `/explore`, so it is kept out of the index instead of being canonicalised to `/` |
 | Event metadata | `src/lib/seo.ts` | Title, stored description, canonical, Open Graph and Twitter tags for public published events; `noindex` for private and archived ones |
@@ -235,14 +235,17 @@ Canonical, sitemap and structured-data URLs come from one resolver, `src/lib/sit
 | Order | Source | Used for |
 | --- | --- | --- |
 | 1 | `NEXT_PUBLIC_SITE_URL` | An explicit public origin the operator chose |
-| 2 | `VERCEL_PROJECT_PRODUCTION_URL` | The project's production domain, injected by Vercel into every deployment |
-| 3 | `VERCEL_URL` | The deployment's own host, so previews never advertise localhost |
-| 4 | `http://localhost:3000` | Local development |
+| 2 | `VERCEL_PROJECT_PRODUCTION_URL` | The project's production domain, when Vercel system environment variables are enabled |
+| 3 | The request host | The host actually serving the page; works when no URL variable is configured |
+| 4 | `VERCEL_URL` | The deployment's own host, for build-time output with no request context |
+| 5 | `http://localhost:3000` | Local development |
 
-A localhost value is ignored while a Vercel host exists, so an `.env.local` copied into the Vercel
-dashboard cannot publish `http://localhost:3000` in canonicals, `robots.txt` or the sitemap. The
-module is server-only and must stay out of client components, since `VERCEL_*` variables are not
-available in the browser.
+A localhost value is ignored while a real host is available, so an `.env.local` copied into the
+Vercel dashboard cannot publish `http://localhost:3000` in canonicals, `robots.txt` or the sitemap.
+`getSiteUrl()` (`src/lib/site-url.server.ts`) reads the request headers; the pure `resolveSiteUrl()`
+stays unit-testable. `sitemap.xml` and `robots.txt` are dynamic for this reason. The resolver is
+server-only and must stay out of client components, since request headers and `VERCEL_*` variables
+are not available in the browser.
 
 
 ### Google Search Console

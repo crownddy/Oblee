@@ -1,13 +1,15 @@
 import type { MetadataRoute } from "next";
 import { buildSitemapEntries } from "@/lib/seo";
 import { listSitemapEvents } from "@/lib/services/events";
-import { siteUrl } from "@/lib/site-url";
+import { getSiteUrl } from "@/lib/site-url.server";
 
-// Events change during the day; an hourly rebuild keeps the file honest without
-// querying the database on every request.
-export const revalidate = 3600;
+// The origin must be the host that is actually serving the file. A request-time
+// origin keeps production, previews and custom domains correct even when no URL
+// environment variable is configured.
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const siteUrl = await getSiteUrl();
   let events: Array<{ id: string; updatedAt: string | null }> = [];
   try {
     events = await listSitemapEvents();

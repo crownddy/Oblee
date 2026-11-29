@@ -1,12 +1,18 @@
 /**
  * Public origin used by canonical links, Open Graph, robots.txt, the sitemap and
- * structured data. Server-only: it reads deployment environment variables that
- * must not reach the browser, so do not import it from a client component.
+ * structured data. Server-only: it reads deployment environment variables and
+ * request headers that must not reach the browser, so do not import it from a
+ * client component.
  */
 
 export const LOCAL_SITE_URL = "http://localhost:3000";
 
 type Env = Record<string, string | undefined>;
+
+/** Structural shape of Next's `headers()` result, so tests need no request. */
+export interface RequestHeaders {
+  get(name: string): string | null;
+}
 
 function clean(value: string | undefined): string | undefined {
   const trimmed = value?.trim().replace(/\/+$/, "");
@@ -22,29 +28,64 @@ export function isLocalOrigin(origin: string): boolean {
   return /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?$/i.test(origin);
 }
 
+function firstHeader(value: string | null): string | undefined {
+  const first = value?.split(",")[0]?.trim();
+  return first ? first : undefined;
+}
+
+const HOST_PATTERN = /^(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:]+\])(?::\d+)?$/i;
+
+/**
+ * Origin of the request being served. Vercel forwards the public host in
+ * `x-forwarded-host`; local development only has `host`. This is the fallback
+ * that keeps canonicals correct when no `NEXT_PUBLIC_SITE_URL` or Vercel system
+ * variable exists.
+ */
+export function originFromHeaders(headers: RequestHeaders): string | undefined {
+  const host = firstHeader(headers.get("x-forwarded-host")) ?? firstHeader(headers.get("host"));
+  if (!host || !HOST_PATTERN.test(host)) return undefined;
+
+  const hostname = host.replace(/:\d+$/, "");
+  const proto = firstHeader(headers.get("x-forwarded-proto"))?.toLowerCase();
+  const scheme =
+    proto === "http" || proto === "https"
+      ? proto
+      : /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/i.test(hostname)
+        ? "http"
+        : "https";
+
+  return `${scheme}://${host.toLowerCase()}`;
+}
+
 /**
  * Resolution order:
  *   1. `NEXT_PUBLIC_SITE_URL` — the operator's explicit choice.
- *   2. `VERCEL_PROJECT_PRODUCTION_URL` — the project's production domain, which
- *      Vercel exposes to every deployment, build step included.
- *   3. `VERCEL_URL` — the deployment's own host, so previews never fall back to
- *      localhost.
- *   4. `http://localhost:3000` — local development.
+ *   2. `VERCEL_PROJECT_PRODUCTION_URL` — the project's production domain, when
+ *      Vercel system environment variables are enabled.
+ *   3. The request's own origin — the host that is actually serving the page.
+ *      This is the only source that works when the Vercel variables above are
+ *      unavailable, and it keeps previews and custom domains correct.
+ *   4. `VERCEL_URL` — the deployment's own host, for build-time output with no
+ *      request context.
+ *   5. `http://localhost:3000` — local development.
  *
- * A localhost value is ignored while a Vercel host is available: a deployment
+ * A localhost value is ignored while a real host is available: a deployment
  * whose `NEXT_PUBLIC_SITE_URL` was copied from `.env.local` must not publish
  * canonicals, a sitemap or a robots host pointing at the developer's machine.
  */
-export function resolveSiteUrl(env: Env = process.env): string {
+export function resolveSiteUrl(env: Env = process.env, requestOrigin?: string): string {
   const explicit = clean(env.NEXT_PUBLIC_SITE_URL);
-  const vercelHost = clean(env.VERCEL_PROJECT_PRODUCTION_URL) ?? clean(env.VERCEL_URL);
-  const vercelOrigin = vercelHost ? withScheme(vercelHost) : undefined;
+  const explicitOrigin = explicit ? withScheme(explicit) : undefined;
+  if (explicitOrigin && !isLocalOrigin(explicitOrigin)) return explicitOrigin;
 
-  if (explicit && !(vercelOrigin && isLocalOrigin(withScheme(explicit)))) {
-    return withScheme(explicit);
-  }
-  if (vercelOrigin) return vercelOrigin;
+  const productionHost = clean(env.VERCEL_PROJECT_PRODUCTION_URL);
+  if (productionHost) return withScheme(productionHost);
+
+  const request = clean(requestOrigin);
+  if (request) return withScheme(request);
+
+  const deploymentHost = clean(env.VERCEL_URL);
+  if (deploymentHost) return withScheme(deploymentHost);
+
   return LOCAL_SITE_URL;
 }
-
-export const siteUrl = resolveSiteUrl();
