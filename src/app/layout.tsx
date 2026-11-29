@@ -11,7 +11,7 @@ import {
   serializeJsonLd,
   websiteJsonLd,
 } from "@/lib/seo";
-import { siteUrl } from "@/lib/site-url";
+import { getSiteUrl } from "@/lib/site-url.server";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -21,26 +21,29 @@ const jakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  title: {
-    default: DEFAULT_TITLE,
-    template: "%s · Oblee",
-  },
-  description: DEFAULT_DESCRIPTION,
-  applicationName: "Oblee",
-  openGraph: {
-    title: DEFAULT_TITLE,
-    description: "Discover parties, concerts, festivals and owambe across Africa.",
-    siteName: "Oblee",
-    type: "website",
-  },
-  twitter: { card: "summary_large_image" },
-  icons: { icon: "/brand/mark.png", apple: "/brand/mark.png" },
-  // Search Console HTML-tag verification; absent unless the operator sets the
-  // environment variable, so no token is ever committed.
-  verification: searchConsoleVerification(),
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const siteUrl = await getSiteUrl();
+  return {
+    metadataBase: new URL(siteUrl),
+    title: {
+      default: DEFAULT_TITLE,
+      template: "%s · Oblee",
+    },
+    description: DEFAULT_DESCRIPTION,
+    applicationName: "Oblee",
+    openGraph: {
+      title: DEFAULT_TITLE,
+      description: "Discover parties, concerts, festivals and owambe across Africa.",
+      siteName: "Oblee",
+      type: "website",
+    },
+    twitter: { card: "summary_large_image" },
+    icons: { icon: "/brand/mark.png", apple: "/brand/mark.png" },
+    // Search Console HTML-tag verification; absent unless the operator sets the
+    // environment variable, so no token is ever committed.
+    verification: searchConsoleVerification(),
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: "#6a47f5",
@@ -49,7 +52,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const siteUrl = await getSiteUrl();
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={jakarta.variable}>

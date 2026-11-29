@@ -13,7 +13,7 @@ import { getViewer } from "@/lib/auth/session";
 import { categoryColor, categoryLabel } from "@/lib/constants";
 import { getEventForViewer } from "@/lib/services/events";
 import { eventJsonLd, eventMetadata, serializeJsonLd } from "@/lib/seo";
-import { siteUrl } from "@/lib/site-url";
+import { getSiteUrl } from "@/lib/site-url.server";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { coverStyle } from "@/lib/utils/events";
 import { contactLink, contactText, directionsUrl, formatEventDate, formatTime } from "@/lib/utils/format";
@@ -37,7 +37,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
 
   const viewer = await getViewer();
   const location = event.city ? `${event.venue}, ${event.city}` : event.venue;
-  const structuredData = eventJsonLd(event, siteUrl);
+  const structuredData = eventJsonLd(event, await getSiteUrl());
   const hasTables = event.tables.length > 0;
   const hasPricing = event.tickets.length > 0 || hasTables;
 

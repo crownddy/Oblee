@@ -1,8 +1,17 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it, afterEach, vi } from "vitest";
+import { beforeEach, describe, expect, it, afterEach, vi } from "vitest";
+
+const requestState = vi.hoisted(() => ({ headers: new Map<string, string>() }));
+
+vi.mock("next/headers", () => ({
+  headers: async () => ({
+    get: (name: string) => requestState.headers.get(name.toLowerCase()) ?? null,
+  }),
+  cookies: async () => ({ getAll: () => [], set: () => {} }),
+}));
+
 import robots from "@/app/robots";
-import sitemap from "@/app/sitemap";
 import {
   DEFAULT_DESCRIPTION,
   MAX_SITEMAP_EVENTS,
@@ -22,11 +31,16 @@ import {
   serializeJsonLd,
   websiteJsonLd,
 } from "@/lib/seo";
-import { getEventForViewer, listSitemapEvents } from "@/lib/services/events";
-import { siteUrl } from "@/lib/site-url";
+import { getEventForViewer } from "@/lib/services/events";
+import { resolveSiteUrl } from "@/lib/site-url";
 import type { EventDetail } from "@/lib/types/domain";
 
 const SITE = "https://oblee.example";
+
+beforeEach(() => {
+  requestState.headers.clear();
+  requestState.headers.set("host", "localhost:3000");
+});
 
 function event(overrides: Partial<EventDetail> = {}): EventDetail {
   return {
@@ -73,6 +87,7 @@ function event(overrides: Partial<EventDetail> = {}): EventDetail {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.resetModules();
 });
 
 describe("canonical URLs", () => {
@@ -293,10 +308,19 @@ describe("sitemap", () => {
 
   it("serves the static pages when the database is unavailable", async () => {
     // Demo mode has no database: an empty event list is the safe answer, and no
-    // sample content is fabricated into the file.
-    await expect(listSitemapEvents()).resolves.toEqual([]);
-    const entries = await sitemap();
-    expect(entries.map((entry) => entry.url)).toEqual(STATIC_PAGES.map((page) => absoluteUrl(siteUrl, page)));
+    // sample content is fabricated into the file. Import fresh modules so a
+    // Supabase URL present in the test runner cannot leak into this case.
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.resetModules();
+    const { listSitemapEvents: listDemoEvents } = await import("@/lib/services/events");
+    const { default: sitemapRoute } = await import("@/app/sitemap");
+
+    await expect(listDemoEvents()).resolves.toEqual([]);
+    const entries = await sitemapRoute();
+    expect(entries.map((entry) => entry.url)).toEqual(
+      STATIC_PAGES.map((page) => absoluteUrl(resolveSiteUrl(), page)),
+    );
   });
 
   it("filters eligibility in the query, before the limit", () => {
@@ -312,16 +336,16 @@ describe("sitemap", () => {
 });
 
 describe("robots.txt", () => {
-  const rules = robots();
-
-  it("lets crawlers reach the public pages", () => {
+  it("lets crawlers reach the public pages", async () => {
+    const rules = await robots();
     const rule = Array.isArray(rules.rules) ? rules.rules[0] : rules.rules;
     expect(rule?.allow).toBe("/");
     expect(rule?.disallow).not.toContain("/");
     expect(rule?.userAgent).toBe("*");
   });
 
-  it("blocks the signed-in areas", () => {
+  it("blocks the signed-in areas", async () => {
+    const rules = await robots();
     const rule = Array.isArray(rules.rules) ? rules.rules[0] : rules.rules;
     const disallow = ([] as string[]).concat(rule?.disallow ?? []);
     for (const privatePath of ["/admin", "/admin/", "/settings", "/saved", "/profile", "/auth/", "/events/*/edit"]) {
@@ -329,9 +353,36 @@ describe("robots.txt", () => {
     }
   });
 
-  it("declares the sitemap on the configured domain", () => {
-    expect(rules.sitemap).toBe(`${siteUrl}/sitemap.xml`);
-    expect(rules.host).toBe(siteUrl);
+  it("declares the sitemap on the serving domain", async () => {
+    const rules = await robots();
+    const site = resolveSiteUrl();
+    expect(rules.sitemap).toBe(`${site}/sitemap.xml`);
+    expect(rules.host).toBe(site);
+  });
+});
+
+describe("production SEO outputs", () => {
+  it("resolves canonicals, Open Graph and JSON-LD from the serving host without Vercel variables", async () => {
+    requestState.headers.clear();
+    requestState.headers.set("host", "oblee-liart.vercel.app");
+    requestState.headers.set("x-forwarded-proto", "https");
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "http://localhost:3000");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    vi.stubEnv("VERCEL_URL", "");
+    vi.resetModules();
+
+    const { getSiteUrl } = await import("@/lib/site-url.server");
+    const site = await getSiteUrl();
+    expect(site).toBe("https://oblee-liart.vercel.app");
+
+    const detail = event();
+    expect(absoluteUrl(site, canonicalPath("/"))).toBe(`${site}/`);
+    expect(absoluteUrl(site, canonicalPath("/explore"))).toBe(`${site}/explore`);
+    expect(absoluteUrl(site, `/events/${detail.id}`)).toBe(`${site}/events/${detail.id}`);
+    expect((websiteJsonLd(site) as { url: string }).url).toBe(`${site}/`);
+    expect((organisationJsonLd(site) as { logo: string }).logo).toBe(`${site}/brand/mark.png`);
+    expect((eventJsonLd(detail, site) as { url: string }).url).toBe(`${site}/events/${detail.id}`);
+    expect(eventMetadata(detail).openGraph?.url).toBe(`/events/${detail.id}`);
   });
 });
 

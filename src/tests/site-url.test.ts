@@ -1,11 +1,30 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { LOCAL_SITE_URL, isLocalOrigin, resolveSiteUrl } from "@/lib/site-url";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOCAL_SITE_URL, isLocalOrigin, originFromHeaders, resolveSiteUrl } from "@/lib/site-url";
 import { buildSitemapEntries } from "@/lib/seo";
+
+const requestState = vi.hoisted(() => ({ headers: new Map<string, string>() }));
+
+vi.mock("next/headers", () => ({
+  headers: async () => ({
+    get: (name: string) => requestState.headers.get(name.toLowerCase()) ?? null,
+  }),
+  cookies: async () => ({ getAll: () => [], set: () => {} }),
+}));
 
 const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf8");
 const PRODUCTION = "https://oblee-liart.vercel.app";
+const PRODUCTION_HOST = "oblee-liart.vercel.app";
+
+function headers(values: Record<string, string>) {
+  return { get: (name: string) => values[name.toLowerCase()] ?? null };
+}
+
+beforeEach(() => {
+  requestState.headers.clear();
+  requestState.headers.set("host", "localhost:3000");
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -24,15 +43,14 @@ describe("resolveSiteUrl", () => {
   });
 
   it("falls back to the Vercel production domain when no public URL is set", () => {
-    expect(resolveSiteUrl({ VERCEL_PROJECT_PRODUCTION_URL: "oblee-liart.vercel.app" })).toBe(PRODUCTION);
+    expect(resolveSiteUrl({ VERCEL_PROJECT_PRODUCTION_URL: PRODUCTION_HOST })).toBe(PRODUCTION);
   });
 
   it("refuses to publish a localhost public URL while a Vercel host exists", () => {
-    // The reported production bug: a developer's .env.local value shipped to Vercel.
     expect(
       resolveSiteUrl({
         NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
-        VERCEL_PROJECT_PRODUCTION_URL: "oblee-liart.vercel.app",
+        VERCEL_PROJECT_PRODUCTION_URL: PRODUCTION_HOST,
       }),
     ).toBe(PRODUCTION);
     expect(
@@ -40,8 +58,28 @@ describe("resolveSiteUrl", () => {
     ).toBe("https://oblee-abc123.vercel.app");
   });
 
+  it("uses the request origin when neither Vercel variable exists", () => {
+    // The production deployment must not need VERCEL_PROJECT_PRODUCTION_URL:
+    // system environment variables can be disabled in Vercel project settings.
+    expect(resolveSiteUrl({}, PRODUCTION)).toBe(PRODUCTION);
+  });
+
+  it("ignores a localhost public URL and uses the request origin", () => {
+    expect(resolveSiteUrl({ NEXT_PUBLIC_SITE_URL: "http://localhost:3000" }, PRODUCTION)).toBe(PRODUCTION);
+    expect(resolveSiteUrl({ NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3000/" }, PRODUCTION)).toBe(PRODUCTION);
+  });
+
+  it("prefers the Vercel production domain over a preview request", () => {
+    expect(
+      resolveSiteUrl({ VERCEL_PROJECT_PRODUCTION_URL: PRODUCTION_HOST }, "https://oblee-git-x.vercel.app"),
+    ).toBe(PRODUCTION);
+  });
+
   it("keeps a preview deployment on its own host instead of localhost", () => {
     expect(resolveSiteUrl({ VERCEL_URL: "oblee-git-fix-abc.vercel.app" })).toBe(
+      "https://oblee-git-fix-abc.vercel.app",
+    );
+    expect(resolveSiteUrl({}, "https://oblee-git-fix-abc.vercel.app")).toBe(
       "https://oblee-git-fix-abc.vercel.app",
     );
   });
@@ -50,6 +88,7 @@ describe("resolveSiteUrl", () => {
     expect(resolveSiteUrl({})).toBe(LOCAL_SITE_URL);
     expect(resolveSiteUrl({ NEXT_PUBLIC_SITE_URL: "http://localhost:3000" })).toBe(LOCAL_SITE_URL);
     expect(resolveSiteUrl({ NEXT_PUBLIC_SITE_URL: "" })).toBe(LOCAL_SITE_URL);
+    expect(resolveSiteUrl({}, LOCAL_SITE_URL)).toBe(LOCAL_SITE_URL);
   });
 
   it("recognises every loopback form", () => {
@@ -62,6 +101,37 @@ describe("resolveSiteUrl", () => {
   });
 });
 
+describe("originFromHeaders", () => {
+  it("builds the public origin from Vercel's forwarded headers", () => {
+    expect(
+      originFromHeaders(headers({ "x-forwarded-host": PRODUCTION_HOST, "x-forwarded-proto": "https" })),
+    ).toBe(PRODUCTION);
+  });
+
+  it("uses the first value of comma-separated proxy headers", () => {
+    expect(
+      originFromHeaders(
+        headers({
+          "x-forwarded-host": `${PRODUCTION_HOST}, internal.example`,
+          "x-forwarded-proto": "https,http",
+        }),
+      ),
+    ).toBe(PRODUCTION);
+  });
+
+  it("defaults local development to http and public hosts to https", () => {
+    expect(originFromHeaders(headers({ host: "localhost:3000" }))).toBe(LOCAL_SITE_URL);
+    expect(originFromHeaders(headers({ host: "127.0.0.1:3000" }))).toBe("http://127.0.0.1:3000");
+    expect(originFromHeaders(headers({ host: PRODUCTION_HOST }))).toBe(PRODUCTION);
+  });
+
+  it("rejects a host that is not a bare hostname", () => {
+    for (const host of ["evil.example/path", "user@evil.example", "evil.example\nx", "https://evil.example", ""]) {
+      expect(originFromHeaders(headers({ host }))).toBeUndefined();
+    }
+  });
+});
+
 describe("production sitemap", () => {
   const events = [
     { id: "6ce672c8-eb70-4994-ad5c-820d00000001", updatedAt: "2026-11-20T10:00:00.000Z" },
@@ -69,10 +139,7 @@ describe("production sitemap", () => {
   ];
 
   it("builds every URL on the production origin", () => {
-    const entries = buildSitemapEntries(
-      resolveSiteUrl({ VERCEL_PROJECT_PRODUCTION_URL: "oblee-liart.vercel.app" }),
-      events,
-    );
+    const entries = buildSitemapEntries(resolveSiteUrl({}, PRODUCTION), events);
 
     expect(entries.length).toBeGreaterThan(events.length);
     for (const entry of entries) {
@@ -82,9 +149,13 @@ describe("production sitemap", () => {
     expect(entries.map((entry) => entry.url)).toContain(`${PRODUCTION}/events/${events[0]?.id}`);
   });
 
-  it("serialises to XML without a single localhost URL when deployed", async () => {
+  it("serialises to XML without a single localhost URL when Vercel variables are absent", async () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
-    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "oblee-liart.vercel.app");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    vi.stubEnv("VERCEL_URL", "");
+    requestState.headers.clear();
+    requestState.headers.set("host", PRODUCTION_HOST);
+    requestState.headers.set("x-forwarded-proto", "https");
     vi.resetModules();
 
     const { default: sitemap } = await import("@/app/sitemap");
@@ -101,13 +172,32 @@ describe("production sitemap", () => {
     expect(xml).not.toMatch(/localhost|127\.0\.0\.1/);
   });
 
-  it("declares the production host and sitemap in robots.txt when deployed", async () => {
+  it("declares the production host in robots.txt when Vercel variables are absent", async () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "http://localhost:3000");
-    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "oblee-liart.vercel.app");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    vi.stubEnv("VERCEL_URL", "");
+    requestState.headers.clear();
+    requestState.headers.set("host", PRODUCTION_HOST);
+    requestState.headers.set("x-forwarded-proto", "https");
     vi.resetModules();
 
     const { default: robots } = await import("@/app/robots");
-    const rules = robots();
+    const rules = await robots();
+
+    expect(rules.host).toBe(PRODUCTION);
+    expect(rules.sitemap).toBe(`${PRODUCTION}/sitemap.xml`);
+    expect(JSON.stringify(rules)).not.toMatch(/localhost|127\.0\.0\.1/);
+  });
+
+  it("declares the production host when Vercel exposes the production URL", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "http://localhost:3000");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", PRODUCTION_HOST);
+    requestState.headers.clear();
+    requestState.headers.set("host", "localhost:3000");
+    vi.resetModules();
+
+    const { default: robots } = await import("@/app/robots");
+    const rules = await robots();
 
     expect(rules.host).toBe(PRODUCTION);
     expect(rules.sitemap).toBe(`${PRODUCTION}/sitemap.xml`);
@@ -118,34 +208,71 @@ describe("production sitemap", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
     vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
     vi.stubEnv("VERCEL_URL", "");
+    requestState.headers.clear();
+    requestState.headers.set("host", "localhost:3000");
     vi.resetModules();
 
     const { default: robots } = await import("@/app/robots");
-    expect(robots().host).toBe(LOCAL_SITE_URL);
+    expect((await robots()).host).toBe(LOCAL_SITE_URL);
+  });
+});
+
+describe("request-aware server helper", () => {
+  it("reads the serving host when no URL variable is configured", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "http://localhost:3000");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    vi.stubEnv("VERCEL_URL", "");
+    requestState.headers.clear();
+    requestState.headers.set("host", PRODUCTION_HOST);
+    requestState.headers.set("x-forwarded-proto", "https");
+    vi.resetModules();
+
+    const { getSiteUrl } = await import("@/lib/site-url.server");
+    await expect(getSiteUrl()).resolves.toBe(PRODUCTION);
+  });
+
+  it("reads localhost when the request itself is local", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    vi.stubEnv("VERCEL_URL", "");
+    requestState.headers.clear();
+    requestState.headers.set("host", "localhost:3000");
+    vi.resetModules();
+
+    const { getSiteUrl } = await import("@/lib/site-url.server");
+    await expect(getSiteUrl()).resolves.toBe(LOCAL_SITE_URL);
   });
 });
 
 describe("site origin wiring", () => {
   it("keeps the origin out of the client bundle", () => {
-    // VERCEL_* variables are server-only; importing this module from a client
-    // component would ship `undefined` values to the browser.
+    // VERCEL_* variables and request headers are server-only; importing the
+    // server helper from a client component would break the build.
     const config = read("src/lib/supabase/config.ts");
     expect(config).not.toMatch(/export const siteUrl/);
     expect(config).not.toMatch(/VERCEL_/);
   });
 
-  it("routes every origin consumer through the server-only module", () => {
-    for (const file of [
-      "src/app/layout.tsx",
-      "src/app/robots.ts",
-      "src/app/sitemap.ts",
-      "src/app/events/[id]/page.tsx",
-      "src/lib/utils/request.ts",
-    ]) {
+  it("routes every origin consumer through the resolver", () => {
+    const consumers: Array<[string, string]> = [
+      ["src/app/layout.tsx", "@/lib/site-url.server"],
+      ["src/app/robots.ts", "@/lib/site-url.server"],
+      ["src/app/sitemap.ts", "@/lib/site-url.server"],
+      ["src/app/events/[id]/page.tsx", "@/lib/site-url.server"],
+      ["src/lib/utils/request.ts", "@/lib/site-url"],
+    ];
+    for (const [file, module] of consumers) {
       const source = read(file);
-      expect(source).toContain('from "@/lib/site-url"');
+      expect(source).toContain(`from "${module}"`);
       expect(source).not.toContain("supabase/config");
     }
+  });
+
+  it("never captures the environment at module load", () => {
+    expect(read("src/lib/site-url.ts")).not.toMatch(/export const siteUrl =/);
+    expect(read("src/app/layout.tsx")).toContain("generateMetadata");
+    expect(read("src/app/sitemap.ts")).toContain('export const dynamic = "force-dynamic"');
+    expect(read("src/app/robots.ts")).toContain('export const dynamic = "force-dynamic"');
   });
 
   it("never hardcodes a localhost fallback outside the resolver", () => {
