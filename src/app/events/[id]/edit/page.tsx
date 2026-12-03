@@ -35,6 +35,17 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
     );
   }
 
+  if (event.status === "cancelled") {
+    return (
+      <div className="page">
+        <PageHeader title="Edit Event" backHref={`/events/${id}`} />
+        <div className="body cb">
+          <div className="archn">This event was cancelled and can no longer be edited.</div>
+        </div>
+      </div>
+    );
+  }
+
   const timezone = event.timezone || DEFAULT_TIMEZONE;
   const { date, time } = fromInstant(event.startsAt, timezone);
 
@@ -54,6 +65,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
     colorTo: event.colorTo,
     heroImageUrl: event.heroImagePath ?? event.heroImageUrl,
     heroImagePreview: event.heroImagePath ? event.heroImageUrl : null,
+    ladiesFree: event.ladiesFree,
     tickets: event.tickets,
     tables: event.tables,
     contacts: event.contacts,

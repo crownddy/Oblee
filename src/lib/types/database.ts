@@ -8,7 +8,7 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type UserRole = "attendee" | "organiser" | "admin";
-export type EventStatus = "published" | "archived" | "removed";
+export type EventStatus = "published" | "archived" | "removed" | "cancelled";
 export type EventVisibility = "public" | "private";
 export type ContactKind = "whatsapp" | "call" | "email";
 export type ReportStatus = "open" | "reviewing" | "resolved" | "dismissed";
@@ -23,7 +23,26 @@ export type EventCategory =
   | "webinar"
   | "carnival"
   | "owambe"
-  | "trade_show";
+  | "trade_show"
+  | "church";
+
+export type NotificationKind =
+  | "reminder_day_before"
+  | "reminder_event_day"
+  | "event_updated"
+  | "event_cancelled"
+  | "event_archived"
+  | "category_match";
+export type NotificationCategory =
+  | "free_entry"
+  | "carnival"
+  | "church"
+  | "ladies_free"
+  | "party"
+  | "music"
+  | "festival"
+  | "food";
+export type ReminderKind = "day_before" | "event_day";
 
 export interface Database {
   public: {
@@ -72,9 +91,12 @@ export interface Database {
           color_to: string;
           tags: string[];
           is_free: boolean;
+          ladies_free: boolean;
+          ticket_signature: string;
           status: EventStatus;
           published_at: string | null;
           archived_at: string | null;
+          cancelled_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -96,9 +118,12 @@ export interface Database {
           color_to?: string;
           tags?: string[];
           is_free?: boolean;
+          ladies_free?: boolean;
+          ticket_signature?: string;
           status?: EventStatus;
           published_at?: string | null;
           archived_at?: string | null;
+          cancelled_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -118,8 +143,11 @@ export interface Database {
           color_to?: string;
           tags?: string[];
           is_free?: boolean;
+          ladies_free?: boolean;
+          ticket_signature?: string;
           status?: EventStatus;
           archived_at?: string | null;
+          cancelled_at?: string | null;
         };
         Relationships: [];
       };
@@ -225,6 +253,102 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      notifications: {
+        Row: {
+          id: string;
+          user_id: string;
+          kind: NotificationKind;
+          title: string;
+          body: string;
+          event_id: string | null;
+          event_title: string | null;
+          dedupe_key: string;
+          created_at: string;
+          read_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          kind: NotificationKind;
+          title: string;
+          body: string;
+          event_id?: string | null;
+          event_title?: string | null;
+          dedupe_key: string;
+          created_at?: string;
+          read_at?: string | null;
+        };
+        Update: {
+          read_at?: string | null;
+        };
+        Relationships: [];
+      };
+      notification_preferences: {
+        Row: {
+          user_id: string;
+          all_enabled: boolean;
+          saved_events_enabled: boolean;
+          reminder_day_before_time: string;
+          reminder_event_day_time: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          all_enabled?: boolean;
+          saved_events_enabled?: boolean;
+          reminder_day_before_time?: string;
+          reminder_event_day_time?: string;
+          updated_at?: string;
+        };
+        Update: {
+          all_enabled?: boolean;
+          saved_events_enabled?: boolean;
+          reminder_day_before_time?: string;
+          reminder_event_day_time?: string;
+        };
+        Relationships: [];
+      };
+      notification_category_subscriptions: {
+        Row: {
+          user_id: string;
+          category: NotificationCategory;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          category: NotificationCategory;
+          created_at?: string;
+        };
+        Update: never;
+        Relationships: [];
+      };
+      event_reminders: {
+        Row: {
+          id: string;
+          user_id: string;
+          event_id: string;
+          kind: ReminderKind;
+          schedule_key: string;
+          due_at: string;
+          created_at: string;
+          sent_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          event_id: string;
+          kind: ReminderKind;
+          schedule_key: string;
+          due_at: string;
+          created_at?: string;
+          sent_at?: string | null;
+        };
+        Update: {
+          due_at?: string;
+          sent_at?: string | null;
+        };
+        Relationships: [];
+      };
       event_reports: {
         Row: {
           id: string;
@@ -275,6 +399,11 @@ export interface Database {
       create_event: { Args: { payload: Json }; Returns: string };
       update_event: { Args: { p_event_id: string; payload: Json }; Returns: undefined };
       archive_event: { Args: { p_event_id: string }; Returns: undefined };
+      cancel_event: { Args: { p_event_id: string }; Returns: undefined };
+      dispatch_due_notifications: { Args: { p_limit?: number }; Returns: number };
+      set_notification_preferences: { Args: { payload: Json }; Returns: undefined };
+      mark_notification_read: { Args: { p_notification_id: string }; Returns: undefined };
+      mark_all_notifications_read: { Args: Record<string, never>; Returns: number };
       restore_event: { Args: { p_event_id: string }; Returns: undefined };
       set_event_featured: {
         Args: { p_event_id: string; p_featured: boolean; p_rank?: number };
@@ -317,6 +446,9 @@ export interface Database {
       event_category: EventCategory;
       contact_kind: ContactKind;
       report_status: ReportStatus;
+      notification_kind: NotificationKind;
+      notification_category: NotificationCategory;
+      reminder_kind: ReminderKind;
     };
     CompositeTypes: Record<string, never>;
   };

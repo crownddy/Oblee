@@ -70,6 +70,7 @@ function summary(overrides: Partial<EventSummary> & Pick<EventSummary, "id">): E
     startsAt: "2026-12-12T18:00:00.000Z",
     timezone: "Africa/Lagos",
     isFree: true,
+    ladiesFree: false,
     heroImageUrl: null,
     colorFrom: "#6a47f5",
     colorTo: "#c026d3",

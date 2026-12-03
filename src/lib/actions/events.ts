@@ -36,6 +36,7 @@ function buildPayload(input: EventInput) {
     color_to: input.colorTo,
     tags: input.tags,
     is_free: input.isFree,
+    ladies_free: input.ladiesFree,
     tickets: input.isFree ? [] : input.tickets,
     tables: input.tables,
     contacts: input.contacts,
@@ -134,6 +135,22 @@ export async function archiveEventAction(eventId: string): Promise<SimpleActionR
   if (error) {
     console.error("archive_event", error.message);
     return { ok: false, error: "We could not archive this event." };
+  }
+
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function cancelEventAction(eventId: string): Promise<SimpleActionResult> {
+  const viewer = await requireUser(`/events/${eventId}`);
+  if (!isSupabaseConfigured) return { ok: false, error: CONFIG_REQUIRED_MESSAGE };
+  if (!viewer.profile) return { ok: false, error: "Your profile is not ready yet." };
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("cancel_event", { p_event_id: eventId });
+  if (error) {
+    console.error("cancel_event", error.message);
+    return { ok: false, error: "We could not cancel this event." };
   }
 
   revalidatePath("/", "layout");

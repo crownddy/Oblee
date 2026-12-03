@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { SaveButton } from "@/components/events/SaveButton";
 import { ShareButton } from "@/components/events/ShareButton";
 import { ArchiveButton } from "@/components/events/ArchiveButton";
+import { CancelEventButton } from "@/components/events/CancelEventButton";
 import { ReportButton } from "@/components/events/ReportButton";
 import { BookTableButton } from "@/components/events/BookTableButton";
 import { MapEmbed } from "@/components/events/MapEmbed";
@@ -193,6 +194,12 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             can’t be deleted.
           </p>
         </div>
+      ) : event.status === "cancelled" ? (
+        <div className="bar">
+          <p className="archn" style={{ flex: 1, margin: 0 }}>
+            Cancelled. Everyone who saved this event has been told, and it is no longer listed on Oblee.
+          </p>
+        </div>
       ) : (
         <div className="bar">
           {event.isOwner ? (
@@ -201,6 +208,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                 <Icon name="edit" size={16} />
                 Edit
               </Link>
+              <CancelEventButton eventId={event.id} />
               <ArchiveButton eventId={event.id} />
             </>
           ) : null}

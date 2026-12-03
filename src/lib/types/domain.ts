@@ -1,4 +1,5 @@
-import type { ContactKind, EventCategory, EventStatus } from "@/lib/constants";
+import type { ContactKind, EventCategory, EventStatus, NotificationCategory } from "@/lib/constants";
+import type { NotificationKind } from "@/lib/types/database";
 
 export type UserRole = "attendee" | "organiser" | "admin";
 
@@ -42,6 +43,7 @@ export interface EventSummary {
   startsAt: string;
   timezone: string;
   isFree: boolean;
+  ladiesFree: boolean;
   heroImageUrl: string | null;
   colorFrom: string;
   colorTo: string;
@@ -111,6 +113,27 @@ export interface EventListResult {
   total: number;
   page: number;
   pageCount: number;
+}
+
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  eventId: string | null;
+  eventTitle: string | null;
+  /** Only set when the viewer may still open the event. */
+  eventHref: string | null;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface NotificationPreferences {
+  allEnabled: boolean;
+  savedEventsEnabled: boolean;
+  reminderDayBeforeTime: string;
+  reminderEventDayTime: string;
+  categories: NotificationCategory[];
 }
 
 export interface Viewer {

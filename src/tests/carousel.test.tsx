@@ -23,6 +23,7 @@ function event(id: string, overrides: Partial<EventSummary> = {}): EventSummary 
     startsAt: "2026-12-05T20:00:00.000Z",
     timezone: "Africa/Lagos",
     isFree: true,
+    ladiesFree: false,
     heroImageUrl: null,
     colorFrom: "#6a47f5",
     colorTo: "#c026d3",

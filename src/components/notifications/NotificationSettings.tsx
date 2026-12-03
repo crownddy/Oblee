@@ -1,0 +1,194 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Alert } from "@/components/ui/Alert";
+import { Icon } from "@/components/ui/Icon";
+import { useStatusAlert } from "@/components/ui/useStatusAlert";
+import { NOTIFICATION_CATEGORIES, type NotificationCategory } from "@/lib/constants";
+import { saveNotificationPreferencesAction } from "@/lib/actions/notifications";
+import type { NotificationPreferences } from "@/lib/types/domain";
+
+function Switch({
+  checked,
+  disabled,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  label: string;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      className={`sw${checked ? " on" : ""}`}
+      onClick={() => onChange(!checked)}
+      disabled={disabled}
+    >
+      <span />
+    </button>
+  );
+}
+
+function clock(value: string): string {
+  const [hours, minutes] = value.split(":").map(Number);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return value;
+  const date = new Date(2020, 0, 1, hours, minutes);
+  return new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit" }).format(date);
+}
+
+export function NotificationSettings({ initial }: { initial: NotificationPreferences }) {
+  const [allEnabled, setAllEnabled] = useState(initial.allEnabled);
+  const [savedEnabled, setSavedEnabled] = useState(initial.savedEventsEnabled);
+  const [dayBefore, setDayBefore] = useState(initial.reminderDayBeforeTime);
+  const [eventDay, setEventDay] = useState(initial.reminderEventDayTime);
+  const [categories, setCategories] = useState<NotificationCategory[]>(initial.categories);
+  const [state, setState] = useState<{ status: string; message?: string | null }>({ status: "idle" });
+  const [pending, startTransition] = useTransition();
+  const { alert, dismiss } = useStatusAlert(state, { noticeTone: "success" });
+
+  const disabled = !allEnabled;
+
+  const toggleCategory = (value: NotificationCategory) => {
+    setCategories((current) =>
+      current.includes(value) ? current.filter((item) => item !== value) : [...current, value],
+    );
+  };
+
+  const save = () => {
+    startTransition(async () => {
+      const result = await saveNotificationPreferencesAction({
+        allEnabled,
+        savedEventsEnabled: savedEnabled,
+        reminderDayBeforeTime: dayBefore,
+        reminderEventDayTime: eventDay,
+        categories,
+      });
+      setState(
+        result.ok
+          ? { status: "notice", message: result.message ?? "Notification settings saved." }
+          : { status: "error", message: result.error },
+      );
+    });
+  };
+
+  return (
+    <>
+      <div className="card" style={{ marginTop: 0 }}>
+        <div className="arow" style={{ paddingTop: 0 }}>
+          <span className="meta">
+            <b>All notifications</b>
+            <small>When off, Oblee stops creating new notifications for you.</small>
+          </span>
+          <Switch checked={allEnabled} label="All notifications" onChange={setAllEnabled} />
+        </div>
+
+        <div className="arow">
+          <span className="meta">
+            <b>Saved events</b>
+            <small>Reminders, changes, ticket updates, cancellations and archiving.</small>
+          </span>
+          <Switch
+            checked={savedEnabled}
+            disabled={disabled}
+            label="Saved event notifications"
+            onChange={setSavedEnabled}
+          />
+        </div>
+
+        <p className="muted" style={{ fontSize: 11.5, margin: "10px 0 0" }}>
+          {disabled
+            ? "Turn all notifications on to use the controls below."
+            : "Existing notifications stay in your notification centre when you change these settings."}
+        </p>
+      </div>
+
+      <div className="sec" style={{ marginTop: 16 }}>
+        <h3 style={{ fontSize: 16 }}>Reminder times</h3>
+      </div>
+      <div className="card" style={{ marginTop: 0 }}>
+        <p className="muted" style={{ fontSize: 12, margin: "0 0 10px" }}>
+          Reminders follow each event&apos;s local time. Nigerian events use West Africa Time (WAT).
+        </p>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <label className="fl" style={{ marginTop: 0 }}>
+            Day before
+            <input
+              className="in"
+              type="time"
+              value={dayBefore}
+              disabled={disabled || !savedEnabled}
+              onChange={(event) => setDayBefore(event.target.value)}
+            />
+            <small className="muted" style={{ fontSize: 11 }}>
+              {clock(dayBefore)}
+            </small>
+          </label>
+          <label className="fl" style={{ marginTop: 0 }}>
+            Event day
+            <input
+              className="in"
+              type="time"
+              value={eventDay}
+              disabled={disabled || !savedEnabled}
+              onChange={(event) => setEventDay(event.target.value)}
+            />
+            <small className="muted" style={{ fontSize: 11 }}>
+              {clock(eventDay)}
+            </small>
+          </label>
+        </div>
+      </div>
+
+      <div className="sec" style={{ marginTop: 16 }}>
+        <h3 style={{ fontSize: 16 }}>Category alerts</h3>
+        <span className="muted" style={{ fontSize: 12 }}>
+          New published events that match
+        </span>
+      </div>
+      <div className="card" style={{ marginTop: 0 }}>
+        {NOTIFICATION_CATEGORIES.map((category) => (
+          <div className="arow" key={category.value}>
+            <span className="meta">
+              <b>{category.label}</b>
+              <small>{category.description}</small>
+            </span>
+            <Switch
+              checked={categories.includes(category.value)}
+              disabled={disabled}
+              label={category.label}
+              onChange={() => toggleCategory(category.value)}
+            />
+          </div>
+        ))}
+        <p className="muted" style={{ fontSize: 11.5, margin: "10px 0 0" }}>
+          Category alerts are independent of saved-event notifications.
+        </p>
+      </div>
+
+      {alert ? (
+        <div style={{ marginTop: 12 }}>
+          <Alert tone={alert.tone} onDismiss={dismiss} dismissLabel="Dismiss settings message">
+            {alert.message}
+          </Alert>
+        </div>
+      ) : null}
+
+      <button
+        type="button"
+        className="btn full"
+        style={{ marginTop: 14 }}
+        onClick={save}
+        disabled={pending}
+        aria-busy={pending}
+      >
+        {pending ? <span className="spin2" /> : <Icon name="check" size={18} />}
+        {pending ? "Saving…" : "Save notification settings"}
+      </button>
+    </>
+  );
+}

@@ -78,6 +78,7 @@ export const eventInputSchema = z
     colorFrom: hex,
     colorTo: hex,
     isFree: z.boolean(),
+    ladiesFree: z.boolean().default(false),
     tickets: z.array(ticketTierSchema).max(3).default([]),
     tables: z.array(eventTableSchema).max(10).default([]),
     contacts: z.array(contactSchema).min(1, "Add at least one RSVP contact.").max(4),

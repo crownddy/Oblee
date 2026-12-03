@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/lib/utils/format";
 
@@ -20,14 +21,17 @@ export function SiteHeader({
           <small>find the party you love</small>
         </div>
       </div>
-      <Link
-        className="av"
-        id="av"
-        href={signedIn ? "/profile" : "/login"}
-        aria-label={signedIn ? `Your profile, signed in as ${displayName ?? "you"}` : "Log in or register"}
-      >
-        {signedIn && displayName ? initials(displayName) : <Icon name="user" size={18} />}
-      </Link>
+      <div className="hdr-actions">
+        {signedIn ? <NotificationBell /> : null}
+        <Link
+          className="av"
+          id="av"
+          href={signedIn ? "/profile" : "/login"}
+          aria-label={signedIn ? `Your profile, signed in as ${displayName ?? "you"}` : "Log in or register"}
+        >
+          {signedIn && displayName ? initials(displayName) : <Icon name="user" size={18} />}
+        </Link>
+      </div>
     </div>
   );
 }

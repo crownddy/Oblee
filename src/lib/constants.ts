@@ -10,6 +10,7 @@ export const CATEGORIES = [
   { value: "carnival", label: "Carnival", color: "#f59e0b", icon: "spark" },
   { value: "owambe", label: "Owambe", color: "#ef4444", icon: "drum" },
   { value: "trade_show", label: "Trade show", color: "#0891b2", icon: "shop" },
+  { value: "church", label: "Church", color: "#059669", icon: "flag" },
 ] as const;
 
 export type EventCategory = (typeof CATEGORIES)[number]["value"];
@@ -79,6 +80,31 @@ export const IDENTITY_OPTIONS = [
 export const TICKET_MODES = ["Regular", "VIP", "VVIP"] as const;
 export type TicketMode = (typeof TICKET_MODES)[number];
 
+/** Categories a member can subscribe to for new-event alerts. */
+export const NOTIFICATION_CATEGORIES = [
+  { value: "free_entry", label: "Free entry", description: "Events with no entry fee" },
+  { value: "carnival", label: "Carnival", description: "Carnivals and street processions" },
+  { value: "church", label: "Church events", description: "Services, crusades and church gatherings" },
+  { value: "ladies_free", label: "Ladies free entry", description: "Events where ladies enter free" },
+  { value: "party", label: "Parties and nightlife", description: "Parties, club nights and owambe" },
+  { value: "music", label: "Music and concerts", description: "Live music and concerts" },
+  { value: "festival", label: "Festivals", description: "Festivals and cultural celebrations" },
+  { value: "food", label: "Food and social", description: "Food, drink and social meetups" },
+] as const;
+
+export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number]["value"];
+
+export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> = Object.fromEntries(
+  NOTIFICATION_CATEGORIES.map((c) => [c.value, c.label]),
+) as Record<NotificationCategory, string>;
+
+export function isNotificationCategory(value: string): value is NotificationCategory {
+  return NOTIFICATION_CATEGORIES.some((c) => c.value === value);
+}
+
+export const DEFAULT_REMINDER_DAY_BEFORE = "19:00";
+export const DEFAULT_REMINDER_EVENT_DAY = "08:00";
+
 export const TABLE_SEATS = ["None", "2", "4", "6", "8", "10", "12"] as const;
 export const TABLE_COUNTS = ["None", "1", "2", "3", "4", "5", "6", "8", "10", "15", "20"] as const;
 
@@ -122,7 +148,7 @@ export const COUNTRY_CODES: ReadonlyArray<readonly [string, string]> = [
   ["CI", "+225"],
 ];
 
-export const EVENT_STATUSES = ["published", "archived", "removed"] as const;
+export const EVENT_STATUSES = ["published", "archived", "removed", "cancelled"] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
 
 export const USER_ROLES = ["attendee", "organiser", "admin"] as const;

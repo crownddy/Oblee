@@ -59,6 +59,7 @@ export interface WizardInitial {
   heroImageUrl: string | null;
   /** Signed URL the form previews; only needed when heroImageUrl is a bucket path. */
   heroImagePreview?: string | null;
+  ladiesFree: boolean;
   tickets: Array<{ name: string; price: number }>;
   tables: Array<{ seats: number; quantity: number }>;
   contacts: EventContact[];
@@ -81,6 +82,7 @@ interface Draft {
   colorFrom: string;
   colorTo: string;
   paid: boolean;
+  ladiesFree: boolean;
   tiers: Record<TicketMode, { on: boolean; price: string }>;
   tables: Array<{ seats: string; quantity: string }>;
   contacts: Array<{ kind: ContactKind; caption: string; countryCode: string; value: string }>;
@@ -110,6 +112,7 @@ function toDraft(initial?: WizardInitial): Draft {
       colorFrom: COVER_PALETTES[0]![0],
       colorTo: COVER_PALETTES[0]![1],
       paid: false,
+      ladiesFree: false,
       tiers: {
         Regular: { on: false, price: "" },
         VIP: { on: false, price: "" },
@@ -150,6 +153,7 @@ function toDraft(initial?: WizardInitial): Draft {
     colorFrom: initial.colorFrom,
     colorTo: initial.colorTo,
     paid: initial.tickets.length > 0,
+    ladiesFree: initial.ladiesFree,
     tiers,
     tables: initial.tables.length
       ? initial.tables.map((table) => ({ seats: String(table.seats), quantity: String(table.quantity) }))
@@ -384,6 +388,7 @@ export function EventWizard({
       colorFrom: draft.colorFrom,
       colorTo: draft.colorTo,
       isFree: !draft.paid,
+      ladiesFree: draft.ladiesFree,
       tickets: draft.paid
         ? TICKET_MODES.filter((modeKey) => draft.tiers[modeKey].on).map((modeKey) => ({
             name: modeKey,
@@ -660,6 +665,16 @@ export function EventWizard({
               Paid
             </button>
           </div>
+
+          <label className="mode all" style={{ marginTop: 12 }}>
+            <input
+              type="checkbox"
+              checked={draft.ladiesFree}
+              onChange={(event) => update("ladiesFree", event.target.checked)}
+            />
+            <b>Ladies free entry</b>
+          </label>
+          <p className="sub">Tick this when ladies enter free, even if tickets are sold.</p>
 
           {draft.paid ? (
             <>

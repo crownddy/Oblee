@@ -3180,3 +3180,259 @@ html[data-splash="seen"] .spl {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* ---------- notifications ---------- */
+.hdr-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--ink);
+}
+
+.bell:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 2px;
+}
+
+.bell-badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--pri);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sw {
+  margin-left: auto;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--line);
+  border: 0;
+  position: relative;
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+
+.sw span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s ease;
+}
+
+.sw.on {
+  background: var(--pri);
+}
+
+.sw.on span {
+  transform: translateX(18px);
+}
+
+.sw:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 2px;
+}
+
+.sw[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.nlist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nrow {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+}
+
+.nrow.unread {
+  border-color: var(--pri);
+  background: var(--bg2);
+}
+
+.ndot {
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--pri);
+  flex: none;
+}
+
+.nrow:not(.unread) .ndot {
+  visibility: hidden;
+}
+
+.nmeta {
+  min-width: 0;
+  flex: 1;
+}
+
+.nmeta b {
+  display: block;
+  font-size: 14px;
+}
+
+.nmeta p {
+  margin: 3px 0 0;
+  color: var(--mute);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.nmeta time {
+  display: block;
+  margin-top: 6px;
+  color: var(--mute);
+  font-size: 11px;
+}
+
+.nact {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.nact a,
+.nact button {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pri);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.nact button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.notifpop {
+  position: absolute;
+  z-index: 90;
+  left: 12px;
+  right: 12px;
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 18px;
+  border: 1.5px solid var(--pri);
+  background: var(--bg);
+  box-shadow: 0 16px 40px rgba(20, 10, 60, 0.22);
+  animation: notifpop-in 0.22s ease-out;
+}
+
+@keyframes notifpop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notifpop {
+    animation: none;
+  }
+}
+
+.notifpop-ic {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg2);
+  color: var(--pri);
+}
+
+.notifpop-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.notifpop-body b {
+  display: block;
+  font-size: 13.5px;
+}
+
+.notifpop-body p {
+  margin: 3px 0 0;
+  color: var(--mute);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.notifpop-act {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.notifpop-act a,
+.notifpop-act button {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--pri);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.notifpop-x {
+  align-self: flex-start;
+  flex: none;
+  color: var(--mute);
+  background: none;
+  border: 0;
+  padding: 2px;
+  cursor: pointer;
+}
