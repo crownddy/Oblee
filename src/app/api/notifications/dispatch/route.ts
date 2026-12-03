@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { dispatchAndSendPush } from "@/lib/services/push.server";
+import { dispatchAndSendPush, NotificationDispatchError } from "@/lib/services/push.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   const secret = (process.env.PUSH_DISPATCH_SECRET ?? "").trim();
   if (!secret) {
     return NextResponse.json(
-      { error: "Notification dispatch is not configured." },
+      { error: "Notification dispatch is not configured.", code: "dispatch_secret_missing" },
       { status: 503 },
     );
   }
@@ -32,7 +32,14 @@ export async function POST(request: Request) {
     const summary = await dispatchAndSendPush(200);
     return NextResponse.json({ ok: true, ...summary });
   } catch (error) {
+    if (error instanceof NotificationDispatchError) {
+      console.error("notification dispatch", { code: error.code, message: error.message });
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: error.code === "migrations_missing" ? 503 : 500 },
+      );
+    }
     console.error("notification dispatch", error);
-    return NextResponse.json({ error: "Notification dispatch failed." }, { status: 500 });
+    return NextResponse.json({ error: "Notification dispatch failed.", code: "dispatch_failed" }, { status: 500 });
   }
 }

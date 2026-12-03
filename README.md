@@ -82,8 +82,14 @@ publish succeeded.
 | `NEXT_PUBLIC_SITE_URL` | optional | Canonical origin for auth emails, canonicals, `robots.txt`, `sitemap.xml` and structured data. On Vercel it falls back to the project's production domain or the host serving the request, and a localhost value is ignored there |
 | `GOOGLE_SITE_VERIFICATION` | optional | Google Search Console HTML-tag token. Rendered only when set; never commit a value |
 | `ALLOWED_DEV_ORIGINS` | optional | Comma-separated extra origins allowed to hot-reload in development |
+| `SUPABASE_SERVICE_ROLE_KEY` | notifications | Server-only. Used by the dispatcher to claim pending notifications and read push subscriptions. Never expose it to the browser |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | browser push | Public VAPID key. Next inlines `NEXT_PUBLIC_*` at build time, so changing it requires a new deployment |
+| `VAPID_PRIVATE_KEY` | browser push | Server-only VAPID key used to sign push messages |
+| `VAPID_SUBJECT` | optional | `mailto:` contact for the push service; defaults to `mailto:notifications@oblee.app` |
+| `PUSH_DISPATCH_SECRET` | notifications | Shared secret for `POST /api/notifications/dispatch` and `GET /api/notifications/diagnostics`. Set the same value in Vercel and in the GitHub repository secrets |
 
-The service-role key is never used by this app. Do not add it to any `NEXT_PUBLIC_` variable.
+The service-role key is read only by `src/lib/supabase/admin.server.ts` and the modules it feeds
+(`push.server.ts`, notification diagnostics). It is never imported by a client component.
 
 ## Database
 
@@ -104,6 +110,13 @@ Migrations live in `supabase/migrations` and are idempotent where practical:
 | `0011_age_verification.sql` | `my_age_status()`, `set_my_date_of_birth()`, `is_verified_adult()`, the publish trigger for unverified accounts, and `admin_list_users().age_verified` |
 | `0012_content_limits.sql` | Length caps on the short event text fields and `is_valid_timezone()`, so a direct RPC call cannot store megabytes on a row or a timezone that breaks date formatting |
 | `0013_featured_cleanup.sql` | `archive_event` also deletes the event's `featured_events` row, so an archived event cannot hold a carousel slot |
+| `0014_event_cancellation.sql` | `cancelled` event status, `cancelled_at`, `ladies_free` and the ticket signature column |
+| `0015_event_cancellation_writes.sql` | `cancel_event()` and the event RPCs that keep the new columns consistent |
+| `0016_notifications.sql` | `notifications`, `notification_preferences`, `event_reminders`, the save/unsave/event-change triggers and `dispatch_due_notifications()` |
+| `0017_notification_scheduler.sql` | Attempts to schedule `dispatch_due_notifications()` with pg_cron when the extension is enabled |
+| `0018_browser_notifications.sql` | Member time zone, push bookkeeping columns, `push_subscriptions`, `save_push_subscription()` / `delete_push_subscription()`, `claim_pending_notifications()` and the user-scoped `dispatch_my_due_notifications()` |
+| `0019_notification_delivery_hardening.sql` | Backfills reminders for events saved before 0016 and re-asserts the Realtime publication |
+| `0020_reminder_delivery_correctness.sql` | Event-local "Today"/"Tomorrow" headings, unsaved-event pruning in both dispatchers, `notification_delivery_report()` and the pg_cron re-assert |
 
 ### Roles and security
 
@@ -167,6 +180,38 @@ npm run test:db # migrations + RLS tests against a throwaway Postgres container
 `npm run test:db` starts `postgres:16-alpine` in Docker, applies every migration and runs
 `supabase/tests/rls_private_events.sql` as the `anon`, `authenticated` and organiser roles, so the
 assertions go through the same permission checks a real Supabase client would hit.
+
+### Saved-event notifications
+
+Saving an event writes two `event_reminders` rows (day before and event day) at the member's
+configured clock time and time zone. `dispatch_due_notifications()` turns a due reminder into one
+`notifications` row; `claim_pending_notifications()` leases that row once for the push sender,
+which fans out to every `push_subscriptions` row the member owns. `public/sw.js` shows the OS
+notification and a click opens `/notifications`.
+
+Three layers cover different failure modes:
+
+| Layer | What it does | Cost |
+| --- | --- | --- |
+| pg_cron job `oblee-dispatch-notifications` (every minute) | materialises due reminders into the notification centre | free, inside the database |
+| GitHub Actions `notifications.yml` (every 5 minutes) | calls `/api/notifications/dispatch`, which also sends Web Push | free; GitHub cron is best-effort and can be delayed or skipped |
+| Open tab (`NotificationLive`, every minute) | calls `dispatch_my_due_notifications()` and shows the popup | free |
+
+Vercel Cron on the Hobby plan allows one run per day per job, so it cannot replace the 5-minute
+push sender. Enable pg_cron once in Supabase (Dashboard → Database → Extensions), then re-run
+`0020_reminder_delivery_correctness.sql` so it registers the job; verify with
+`select jobname, schedule from cron.job where jobname = 'oblee-dispatch-notifications';`.
+
+Read-only operational check:
+
+```bash
+curl -s -H "Authorization: Bearer $PUSH_DISPATCH_SECRET" \
+  "https://<app>/api/notifications/diagnostics"
+```
+
+The response reports `verdict.inApp`, `verdict.push`, `verdict.scheduler`, which schema objects
+exist and aggregate delivery counts. It never returns a user id, push endpoint, key or body. A
+signed-in administrator can call it without the secret.
 
 ## Application structure
 

@@ -4,14 +4,17 @@ name: Dispatch due notifications
 # route is idempotent: it materialises due reminders and claims each pending
 # notification once, so a delayed or repeated run cannot duplicate an alert.
 #
-# Preferred setup:
+# Primary scheduler: Supabase pg_cron (see migration 0017/0020). It runs inside
+# the database every minute and needs no key. This workflow is the push sender
+# and a backup in-app dispatcher; GitHub's cron is best-effort and can be
+# delayed, so it must never be the only path.
+#
+# Required repository secrets:
 #   APP_URL                 e.g. https://oblee-liart.vercel.app
 #   PUSH_DISPATCH_SECRET    same value as the Vercel environment variable
-#
-# If the app route is not configured, the workflow falls back to calling the
-# database dispatcher directly when the Supabase secrets exist. That still
-# creates in-app notifications; only browser push needs the app route.
-# Missing secrets are reported as a workflow warning instead of failing silently.
+# Optional fallback (in-app notifications only, no browser push):
+#   SUPABASE_URL
+#   SUPABASE_SERVICE_ROLE_KEY
 on:
   schedule:
     - cron: "*/5 * * * *"
@@ -29,6 +32,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Preflight
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          PUSH_DISPATCH_SECRET: ${{ secrets.PUSH_DISPATCH_SECRET }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -u
+          report() { if [ -n "${2:-}" ]; then echo "$1: set"; else echo "$1: missing"; fi }
+          report APP_URL "${APP_URL:-}"
+          report PUSH_DISPATCH_SECRET "${PUSH_DISPATCH_SECRET:-}"
+          report SUPABASE_URL "${SUPABASE_URL:-}"
+          report SUPABASE_SERVICE_ROLE_KEY "${SUPABASE_SERVICE_ROLE_KEY:-}"
+
       - name: Dispatch notifications and push
         env:
           APP_URL: ${{ secrets.APP_URL }}
@@ -36,28 +53,37 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          set -eu
+          set -u
+          app_url="${APP_URL:-}"
+          secret="${PUSH_DISPATCH_SECRET:-}"
+          supa_url="${SUPABASE_URL:-}"
+          service_key="${SUPABASE_SERVICE_ROLE_KEY:-}"
 
-          if [ -n "$APP_URL" ] && [ -n "$PUSH_DISPATCH_SECRET" ]; then
-            APP_URL="${APP_URL%/}"
-            curl --fail-with-body --silent --show-error \
-              --retry 3 --retry-delay 5 --max-time 60 \
-              -X POST "$APP_URL/api/notifications/dispatch" \
-              -H "Authorization: Bearer $PUSH_DISPATCH_SECRET"
-            exit 0
+          if [ -n "$app_url" ] && [ -n "$secret" ]; then
+            app_url="${app_url%/}"
+            echo "Dispatching through $app_url/api/notifications/dispatch"
+            if body=$(curl --fail-with-body --silent --show-error \
+                 --retry 3 --retry-delay 5 --retry-all-errors --max-time 60 \
+                 -X POST "$app_url/api/notifications/dispatch" \
+                 -H "Authorization: Bearer $secret"); then
+              echo "$body"
+              exit 0
+            fi
+            echo "::warning title=App dispatch failed::The route rejected the request; falling back to the database dispatcher."
           fi
 
-          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::warning title=Browser push disabled::APP_URL/PUSH_DISPATCH_SECRET are not set; dispatching in-app notifications only."
-            SUPABASE_URL="${SUPABASE_URL%/}"
+          if [ -n "$supa_url" ] && [ -n "$service_key" ]; then
+            echo "::warning title=Browser push skipped::Falling back to dispatch_due_notifications (in-app only)."
+            supa_url="${supa_url%/}"
             curl --fail-with-body --silent --show-error \
-              --retry 3 --retry-delay 5 --max-time 30 \
-              -X POST "$SUPABASE_URL/rest/v1/rpc/dispatch_due_notifications" \
-              -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-              -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+              --retry 3 --retry-delay 5 --retry-all-errors --max-time 30 \
+              -X POST "$supa_url/rest/v1/rpc/dispatch_due_notifications" \
+              -H "apikey: $service_key" \
+              -H "Authorization: Bearer $service_key" \
               -H "Content-Type: application/json" \
               -d '{"p_limit": 200}'
             exit 0
           fi
 
-          echo "::warning title=Notification dispatcher not configured::Set APP_URL + PUSH_DISPATCH_SECRET (push) or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY (in-app only)."
+          echo "::error title=Notification dispatcher not configured::Set APP_URL + PUSH_DISPATCH_SECRET (push) or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY (in-app only)."
+          exit 1

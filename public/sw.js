@@ -2,6 +2,20 @@
 /* global self */
 
 const ICON = "/brand/mark.png";
+const FALLBACK_URL = "/notifications";
+
+/**
+ * Only a same-origin absolute path is a safe click target. A value such as
+ * "//evil.example" or "/\evil.example" also starts with "/" but the browser
+ * resolves it as a protocol-relative URL, so it is rejected here.
+ */
+function safePath(value) {
+  if (typeof value !== "string") return FALLBACK_URL;
+  if (!value.startsWith("/")) return FALLBACK_URL;
+  if (value.startsWith("//") || value.startsWith("/\\")) return FALLBACK_URL;
+  if (value.includes("\\") || /[\u0000-\u001f]/.test(value)) return FALLBACK_URL;
+  return value;
+}
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -18,11 +32,12 @@ self.addEventListener("push", (event) => {
   } catch {
     data = {};
   }
+  if (!data || typeof data !== "object") data = {};
 
   const title = typeof data.title === "string" && data.title ? data.title : "Oblee";
   const body = typeof data.body === "string" ? data.body : "";
   const tag = typeof data.tag === "string" && data.tag ? data.tag : "oblee";
-  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/notifications";
+  const url = safePath(data.url);
 
   event.waitUntil(
     (async () => {
@@ -55,7 +70,7 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const data = event.notification.data || {};
-  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/notifications";
+  const url = safePath(data.url);
 
   event.waitUntil(
     (async () => {

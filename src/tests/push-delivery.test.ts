@@ -111,6 +111,44 @@ describe("push payload", () => {
   });
 });
 
+describe("reminder classification", () => {
+  it("only treats the two reminder kinds as saved-event dependent", async () => {
+    const { isReminderKind } = await import("@/lib/notifications/delivery");
+    expect(isReminderKind("reminder_day_before")).toBe(true);
+    expect(isReminderKind("reminder_event_day")).toBe(true);
+    expect(isReminderKind("category_match")).toBe(false);
+    expect(isReminderKind("event_updated")).toBe(false);
+    expect(isReminderKind("event_cancelled")).toBe(false);
+    expect(isReminderKind("event_archived")).toBe(false);
+  });
+
+  it("keeps category alerts independent of the saved-events switch", () => {
+    expect(
+      shouldPushNotification(
+        { kind: "category_match", readAt: null },
+        { allEnabled: true, savedEventsEnabled: false },
+        null,
+        now,
+      ),
+    ).toBe(true);
+  });
+
+  it("treats a server error as retryable, not expired", () => {
+    expect(classifyPushFailure({ statusCode: 403, message: "Forbidden" })).toMatchObject({
+      expired: false,
+      statusCode: 403,
+    });
+    expect(classifyPushFailure({ statusCode: 429, message: "Slow down" })).toMatchObject({
+      expired: false,
+    });
+  });
+
+  it("caps the stored failure message", () => {
+    const long = "x".repeat(900);
+    expect(classifyPushFailure({ message: long }).message).toHaveLength(500);
+  });
+});
+
 describe("push endpoint allowlist", () => {
   it("accepts the well-known browser push services", async () => {
     const { isAllowedPushEndpoint } = await import("@/lib/push/endpoint");

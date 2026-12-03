@@ -37,6 +37,11 @@ export interface PushPayload {
 
 export const CATCH_UP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+/** Reminders depend on a saved event; the other kinds do not. */
+export function isReminderKind(kind: NotificationKind): boolean {
+  return kind === "reminder_day_before" || kind === "reminder_event_day";
+}
+
 /** Newest unread notification that has not already been shown as a popup. */
 export function pickCatchUpNotification<T extends CatchUpItem>(
   items: T[],
@@ -70,10 +75,7 @@ export function shouldPushNotification(
   ) {
     return false;
   }
-  if (
-    notification.kind === "reminder_day_before" ||
-    notification.kind === "reminder_event_day"
-  ) {
+  if (isReminderKind(notification.kind)) {
     if (!event) return false;
     if (event.status !== "published") return false;
     if (new Date(event.startsAt).getTime() <= now) return false;
