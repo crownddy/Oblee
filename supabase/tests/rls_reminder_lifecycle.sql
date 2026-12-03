@@ -407,6 +407,30 @@ select tests.expect(
   (select (public.notification_delivery_report() -> 'functions' ->> 'claim_pending_notifications')::boolean)::int,
   1, 'the report sees the claim function');
 
+select tests.expect(
+  (select case when (public.notification_delivery_report() -> 'scheduler') ? 'jobActive' then 1 else 0 end),
+  1, 'the report exposes the job active flag');
+
+select tests.expect(
+  (select case when (public.notification_delivery_report() -> 'scheduler' ->> 'jobScheduled')::boolean
+               then 0 else 1 end),
+  1, 'no pg_cron job is registered in the test database');
+
+select tests.expect(
+  (select case when (public.notification_delivery_report() -> 'scheduler' ->> 'historyAvailable')::boolean
+               then 0 else 1 end),
+  1, 'execution history is unavailable without pg_cron');
+
+select tests.expect(
+  (select case when public.notification_delivery_report() -> 'scheduler' -> 'jobActive' = 'null'::jsonb
+               then 1 else 0 end),
+  1, 'an absent job reports an unknown active flag');
+
+select tests.expect(
+  (select case when public.notification_delivery_report() -> 'scheduler' -> 'lastRunAt' = 'null'::jsonb
+               then 1 else 0 end),
+  1, 'an absent job reports no last run');
+
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'e2222222-2222-4222-8222-222222222222', false);
 select lifecycle_probe.refused('select public.notification_delivery_report()', 'a member reading the schema report');

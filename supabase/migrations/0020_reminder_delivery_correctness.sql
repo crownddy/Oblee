@@ -289,10 +289,53 @@ as $$
 declare
   v_pg_cron boolean := exists (select 1 from pg_extension where extname = 'pg_cron');
   v_job boolean := false;
+  v_job_active boolean := null;
+  v_history boolean := to_regclass('cron.job_run_details') is not null;
+  v_last_run_at text := null;
+  v_last_run_ok boolean := null;
+  v_status text := null;
 begin
   if to_regclass('cron.job') is not null then
-    execute $q$select exists (select 1 from cron.job where jobname = 'oblee-dispatch-notifications')$q$
-      into v_job;
+    begin
+      execute $q$select exists (select 1 from cron.job where jobname = 'oblee-dispatch-notifications')$q$
+        into v_job;
+    exception when others then
+      v_job := false;
+    end;
+
+    if v_job then
+      begin
+        execute $q$select active from cron.job where jobname = 'oblee-dispatch-notifications'$q$
+          into v_job_active;
+      exception when others then
+        v_job_active := null;
+      end;
+
+      -- cron.job_run_details can be absent, restricted or pruned. Any failure
+      -- leaves the history unknown instead of failing the whole report.
+      if v_history then
+        begin
+          execute $q$
+            select to_char(d.start_time at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), d.status
+            from cron.job_run_details d
+            join cron.job j on j.jobid = d.jobid
+            where j.jobname = 'oblee-dispatch-notifications'
+            order by d.start_time desc
+            limit 1
+          $q$ into v_last_run_at, v_status;
+
+          v_last_run_ok := case v_status
+            when 'succeeded' then true
+            when 'failed' then false
+            else null
+          end;
+        exception when others then
+          v_history := false;
+          v_last_run_at := null;
+          v_last_run_ok := null;
+        end;
+      end if;
+    end if;
   end if;
 
   return jsonb_build_object(
@@ -340,7 +383,11 @@ begin
     ),
     'scheduler', jsonb_build_object(
       'pgCronInstalled', v_pg_cron,
-      'jobScheduled', v_job
+      'jobScheduled', v_job,
+      'jobActive', v_job_active,
+      'historyAvailable', v_history,
+      'lastRunAt', v_last_run_at,
+      'lastRunSucceeded', v_last_run_ok
     )
   );
 end;

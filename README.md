@@ -217,6 +217,15 @@ The response reports `verdict.inApp`, `verdict.push`, `verdict.scheduler`, which
 exist and aggregate delivery counts. It never returns a user id, push endpoint, key or body. A
 signed-in administrator can call it without the secret.
 
+`verdict.scheduler` is `running`, `stalled`, `disabled`, `never_run`, `failing`, `not_scheduled`
+or `unknown`. A row in `cron.job` only proves the job is registered: `running` also needs the job
+to be active and its most recent `cron.job_run_details` run to have succeeded within the last
+15 minutes. When that history cannot be read the verdict is `unknown`, never `running`.
+
+The fallback checks (used before `0020` is applied) are read-only: PostgREST `HEAD` requests for
+tables and columns, and the OpenAPI schema cache for function names. No RPC is called to test
+whether a function exists, and an unverifiable function is reported as `null`/unknown.
+
 ## Application structure
 
 ```

@@ -2,36 +2,21 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from "@/lib/supabase/admin.server";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isSupabaseConfigured, SUPABASE_URL } from "@/lib/supabase/config";
 import { pushConfiguration, type PushConfiguration } from "@/lib/services/push.server";
+import {
+  inAppState,
+  pushState,
+  schedulerNotes,
+  schedulerState,
+  type DeliveryCounts,
+  type DeliveryState,
+  type SchemaCheck,
+  type SchemaReport,
+  type SchedulerState,
+} from "@/lib/notifications/health";
 
-export interface SchemaCheck {
-  name: string;
-  ok: boolean;
-  detail?: string;
-}
-
-export interface SchemaReport {
-  tables: Record<string, boolean>;
-  columns: Record<string, boolean>;
-  functions: Record<string, boolean>;
-  scheduler: { pgCronInstalled: boolean; jobScheduled: boolean };
-}
-
-export interface DeliveryCounts {
-  dueReminders: number | null;
-  staleDueReminders: number | null;
-  pendingReminders: number | null;
-  sentReminders24h: number | null;
-  pendingPush: number | null;
-  pushErrors24h: number | null;
-  pushSubscriptions: number | null;
-  notifications24h: number | null;
-  pushed24h: number | null;
-}
-
-export type DeliveryState = "ready" | "migrations_missing" | "unconfigured";
-export type SchedulerState = "running" | "stalled" | "unknown";
+export type { DeliveryCounts, DeliveryState, SchemaCheck, SchemaReport, SchedulerState };
 
 export interface NotificationDiagnostics {
   checkedAt: string;
@@ -66,23 +51,15 @@ const COLUMN_PROBES = [
   ["notifications", "push_error"],
 ] as const;
 
-interface PostgrestError {
-  code?: string;
-  message?: string;
-}
+const FUNCTION_NAMES = [
+  "dispatch_due_notifications",
+  "dispatch_my_due_notifications",
+  "claim_pending_notifications",
+  "save_push_subscription",
+  "delete_push_subscription",
+] as const;
 
-function missing(error: PostgrestError | null): boolean {
-  if (!error) return false;
-  return (
-    error.code === "PGRST202" ||
-    error.code === "PGRST205" ||
-    error.code === "42703" ||
-    error.code === "42P01" ||
-    error.code === "42883" ||
-    /could not find|does not exist/i.test(error.message ?? "")
-  );
-}
-
+/** HEAD requests with limit 0: PostgREST reads, no row is returned or written. */
 async function probeTable(admin: SupabaseClient, table: string): Promise<boolean> {
   const { error } = await admin.from(table).select("*", { head: true, count: "exact" }).limit(0);
   return !error;
@@ -93,23 +70,78 @@ async function probeColumn(admin: SupabaseClient, table: string, column: string)
   return !error;
 }
 
+/**
+ * The OpenAPI document is PostgREST's read-only view of the schema cache, so it
+ * can confirm a function exists without calling it. Returns null when the
+ * document cannot be read; callers then report the function as unknown.
+ */
+async function probeFunctionCatalog(): Promise<Record<string, boolean> | null> {
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
+  if (!SUPABASE_URL || !key) return null;
+
+  try {
+    const response = await fetch(`${SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/`, {
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        Accept: "application/openapi+json",
+      },
+      signal: AbortSignal.timeout(5000),
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+
+    const spec = (await response.json()) as { paths?: Record<string, unknown> };
+    if (!spec.paths || typeof spec.paths !== "object") return null;
+
+    const catalog: Record<string, boolean> = {};
+    for (const name of FUNCTION_NAMES) {
+      catalog[name] = Object.prototype.hasOwnProperty.call(spec.paths, `/rpc/${name}`);
+    }
+    return catalog;
+  } catch {
+    return null;
+  }
+}
+
+function asBoolean(value: unknown): boolean | null {
+  return typeof value === "boolean" ? value : null;
+}
+
+function asText(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
 /** 0020 exposes the whole schema check as one read-only call. */
 async function readSchemaReport(admin: SupabaseClient): Promise<SchemaReport | null> {
   const { data, error } = await admin.rpc("notification_delivery_report" as never, {} as never);
   if (error || !data || typeof data !== "object") return null;
+
   const raw = data as {
     tables?: Record<string, boolean>;
     columns?: Record<string, boolean>;
     functions?: Record<string, boolean>;
-    scheduler?: { pgCronInstalled?: boolean; jobScheduled?: boolean };
+    scheduler?: {
+      pgCronInstalled?: unknown;
+      jobScheduled?: unknown;
+      jobActive?: unknown;
+      historyAvailable?: unknown;
+      lastRunAt?: unknown;
+      lastRunSucceeded?: unknown;
+    };
   };
+
   return {
     tables: raw.tables ?? {},
     columns: raw.columns ?? {},
     functions: raw.functions ?? {},
     scheduler: {
-      pgCronInstalled: Boolean(raw.scheduler?.pgCronInstalled),
-      jobScheduled: Boolean(raw.scheduler?.jobScheduled),
+      pgCronInstalled: asBoolean(raw.scheduler?.pgCronInstalled),
+      jobScheduled: asBoolean(raw.scheduler?.jobScheduled),
+      jobActive: asBoolean(raw.scheduler?.jobActive),
+      historyAvailable: raw.scheduler?.historyAvailable === true,
+      lastRunAt: asText(raw.scheduler?.lastRunAt),
+      lastRunSucceeded: asBoolean(raw.scheduler?.lastRunSucceeded),
     },
   };
 }
@@ -126,26 +158,24 @@ async function probeSchema(admin: SupabaseClient): Promise<SchemaReport> {
     columns[`${table}.${column}`] = tables[table] ? await probeColumn(admin, table, column) : false;
   }
 
-  const functions: Record<string, boolean> = {};
-  // 0016 created the dispatcher together with these tables; 0020's report is
-  // the authoritative check once it is applied.
-  functions.dispatch_due_notifications = Boolean(tables.notifications && tables.event_reminders);
-  const claim = await admin.rpc("claim_pending_notifications" as never, { p_limit: 0 } as never);
-  functions.claim_pending_notifications = !missing(claim.error as PostgrestError | null);
-  const mine = await admin.rpc("dispatch_my_due_notifications" as never, {} as never);
-  functions.dispatch_my_due_notifications = !missing(mine.error as PostgrestError | null);
-  const save = await admin.rpc("save_push_subscription" as never, {
-    p_endpoint: "https://fcm.googleapis.com/fcm/send/probe",
-    p_p256dh: "short",
-    p_auth: "short",
-  } as never);
-  functions.save_push_subscription = !missing(save.error as PostgrestError | null);
+  const catalog = await probeFunctionCatalog();
+  const functions: Record<string, boolean | null> = {};
+  for (const name of FUNCTION_NAMES) {
+    functions[name] = catalog ? catalog[name] === true : null;
+  }
 
   return {
     tables,
     columns,
     functions,
-    scheduler: { pgCronInstalled: false, jobScheduled: false },
+    scheduler: {
+      pgCronInstalled: null,
+      jobScheduled: null,
+      jobActive: null,
+      historyAvailable: false,
+      lastRunAt: null,
+      lastRunSucceeded: null,
+    },
   };
 }
 
@@ -162,6 +192,13 @@ function schemaChecks(report: SchemaReport): SchemaCheck[] {
   }
   checks.push({ name: "scheduler:pg_cron", ok: report.scheduler.pgCronInstalled });
   checks.push({ name: "scheduler:job", ok: report.scheduler.jobScheduled });
+  checks.push({ name: "scheduler:active", ok: report.scheduler.jobActive });
+  checks.push({ name: "scheduler:history", ok: report.scheduler.historyAvailable });
+  checks.push({
+    name: "scheduler:last_run",
+    ok: report.scheduler.lastRunSucceeded,
+    detail: report.scheduler.lastRunAt ?? "no run recorded",
+  });
   return checks;
 }
 
@@ -213,35 +250,6 @@ async function readCounts(admin: SupabaseClient): Promise<DeliveryCounts> {
   };
 }
 
-function inAppState(report: SchemaReport | null): DeliveryState {
-  if (!report) return "unconfigured";
-  const ready =
-    report.tables.notifications &&
-    report.tables.event_reminders &&
-    report.tables.saved_events &&
-    report.functions.dispatch_due_notifications;
-  return ready ? "ready" : "migrations_missing";
-}
-
-function pushState(report: SchemaReport | null, push: PushConfiguration): DeliveryState {
-  if (!push.configured) return "unconfigured";
-  if (!report) return "migrations_missing";
-  const ready =
-    report.tables.push_subscriptions &&
-    report.columns["notifications.push_sent_at"] &&
-    report.functions.claim_pending_notifications;
-  return ready ? "ready" : "migrations_missing";
-}
-
-export function schedulerState(
-  report: SchemaReport | null,
-  counts: DeliveryCounts | null,
-): SchedulerState {
-  if (report?.scheduler.jobScheduled) return "running";
-  if (counts && (counts.staleDueReminders ?? 0) > 0) return "stalled";
-  return "unknown";
-}
-
 /** Aggregate checks only: never a user id, endpoint, key or notification body. */
 export async function runNotificationDiagnostics(): Promise<NotificationDiagnostics> {
   const push = pushConfiguration();
@@ -281,9 +289,7 @@ export async function runNotificationDiagnostics(): Promise<NotificationDiagnost
   if (!config.dispatchSecret) {
     notes.push("PUSH_DISPATCH_SECRET is missing; POST /api/notifications/dispatch answers 503.");
   }
-  if (report && !report.scheduler.jobScheduled) {
-    notes.push("No pg_cron job named oblee-dispatch-notifications; reminders rely on the GitHub workflow.");
-  }
+  notes.push(...schedulerNotes(report, counts));
 
   return {
     checkedAt: new Date().toISOString(),
@@ -293,7 +299,7 @@ export async function runNotificationDiagnostics(): Promise<NotificationDiagnost
     counts,
     verdict: {
       inApp: inAppState(report),
-      push: pushState(report, push),
+      push: pushState(report, push.configured),
       scheduler: schedulerState(report, counts),
     },
     notes,

@@ -117,7 +117,10 @@ Access rules:
   `/notifications`. A focused tab suppresses the OS notification and leaves the popup to
   `NotificationLive`.
 - `/api/notifications/diagnostics` is the read-only health check (dispatch secret or an admin
-  session). It must stay aggregate: no user ids, endpoints, keys or bodies.
+  session). It must stay aggregate: no user ids, endpoints, keys or bodies, and the fallback must
+  never call an RPC just to see whether it exists. `verdict.scheduler` is only `running` when the
+  job is active and its latest `cron.job_run_details` run succeeded recently; otherwise it is
+  `disabled`, `never_run`, `failing`, `stalled`, `not_scheduled` or `unknown`.
 
 Gotchas:
 - Event statuses are only `published` / `archived` / `removed` (no draft).
