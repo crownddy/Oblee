@@ -747,17 +747,6 @@ grant execute on function public.set_notification_preferences(jsonb) to authenti
 grant execute on function public.mark_notification_read(uuid) to authenticated;
 grant execute on function public.mark_all_notifications_read() to authenticated;
 
--- Realtime is optional: the notification centre still works without it, and the
--- popup simply stays silent. Supabase projects already have this publication.
-do $$
-begin
-  alter publication supabase_realtime add table public.notifications;
-exception
-  when undefined_object then null;
-  when duplicate_object then null;
-  when insufficient_privilege then null;
-end $$;
-
 -- Supabase Realtime powers the in-app popup. The publication only exists on a
 -- Supabase project, so local Postgres and the test harness skip this. Realtime
 -- still applies RLS, so a member only receives their own rows.
