@@ -175,6 +175,10 @@ again, and saved-event rows can only be created for events the caller can alread
 ```bash
 npm test        # unit tests (validation, discovery, private access, age rules)
 npm run test:db # migrations + RLS tests against a throwaway Postgres container
+
+# Optional: real browser check for public/sw.js. Needs a Chromium binary and
+# playwright-core (`npm i --no-save playwright-core`); not part of `npm test`.
+CHROME_PATH=/usr/bin/chromium node scripts/test-service-worker-push.mjs
 ```
 
 `npm run test:db` starts `postgres:16-alpine` in Docker, applies every migration and runs
