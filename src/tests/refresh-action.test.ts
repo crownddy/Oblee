@@ -1,4 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import {
+  AUTH_REFRESH_MESSAGE,
+  REFRESH_TIMEOUT_MS,
+  SERVER_REFRESH_MESSAGE,
+  TIMEOUT_REFRESH_MESSAGE,
+} from "@/lib/utils/refresh";
 
 const mocks = vi.hoisted(() => ({
   listPublishedEvents: vi.fn(),
@@ -22,6 +28,10 @@ beforeEach(() => {
   mocks.refresh.mockReset();
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("refreshDiscoveryAction", () => {
   it("probes the catalogue and asks Next to re-render the current route", async () => {
     mocks.listPublishedEvents.mockResolvedValue(EMPTY_PAGE);
@@ -43,6 +53,47 @@ describe("refreshDiscoveryAction", () => {
       error: "Could not refresh events. Check your connection and try again.",
     });
     if (!result.ok) expect(result.error).not.toContain("relation");
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [500, SERVER_REFRESH_MESSAGE],
+    [502, SERVER_REFRESH_MESSAGE],
+    [503, SERVER_REFRESH_MESSAGE],
+    [401, AUTH_REFRESH_MESSAGE],
+    [504, TIMEOUT_REFRESH_MESSAGE],
+  ])("maps HTTP %i to a safe action error", async (status, message) => {
+    mocks.listPublishedEvents.mockRejectedValue(
+      Object.assign(new Error("upstream failure"), { status }),
+    );
+
+    await expect(refreshDiscoveryAction()).resolves.toEqual({ ok: false, error: message });
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it("does not leak a re-render failure", async () => {
+    mocks.listPublishedEvents.mockResolvedValue(EMPTY_PAGE);
+    mocks.refresh.mockImplementation(() => {
+      throw new Error("RSC render exploded");
+    });
+
+    await expect(refreshDiscoveryAction()).resolves.toEqual({
+      ok: false,
+      error: "Could not refresh events. Check your connection and try again.",
+    });
+  });
+
+  it("stops waiting after 15 seconds without claiming server cancellation", async () => {
+    vi.useFakeTimers();
+    mocks.listPublishedEvents.mockReturnValue(new Promise(() => {}));
+
+    const result = refreshDiscoveryAction();
+    await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
+
+    await expect(result).resolves.toEqual({
+      ok: false,
+      error: TIMEOUT_REFRESH_MESSAGE,
+    });
     expect(mocks.refresh).not.toHaveBeenCalled();
   });
 });

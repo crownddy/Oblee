@@ -134,6 +134,12 @@ function mapSummary(
   };
 }
 
+function eventLoadError(status?: number): Error {
+  const error = new Error("Could not load events.");
+  if (typeof status === "number") Object.assign(error, { status });
+  return error;
+}
+
 async function savedIdsFor(viewer: Viewer | null): Promise<Set<string>> {
   if (!viewer) return new Set();
   const supabase = await createSupabaseServerClient();
@@ -209,7 +215,7 @@ export async function listPublishedEvents(options: ListEventsOptions = {}): Prom
 
   if (first.error) {
     console.error("listPublishedEvents", first.error.message);
-    throw new Error("Could not load events.");
+    throw eventLoadError(first.status);
   }
 
   const total = first.count ?? 0;
@@ -221,7 +227,7 @@ export async function listPublishedEvents(options: ListEventsOptions = {}): Prom
     const last = await buildQuery().range(resolved.from, resolved.to);
     if (last.error) {
       console.error("listPublishedEvents", last.error.message);
-      throw new Error("Could not load events.");
+      throw eventLoadError(last.status);
     }
     rows = (last.data ?? []) as unknown as EventRow[];
   }

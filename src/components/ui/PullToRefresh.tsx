@@ -4,6 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { useUI } from "@/components/ui/UIProvider";
 import type { SimpleActionResult } from "@/lib/actions/events";
+import {
+  GENERIC_REFRESH_MESSAGE,
+  OFFLINE_REFRESH_MESSAGE,
+  REFRESH_TIMEOUT_MS,
+  TIMEOUT_REFRESH_MESSAGE,
+  isBrowserOnline,
+  refreshFailureMessage,
+} from "@/lib/utils/refresh";
 
 /** Vertical travel before the gesture commits to an axis. */
 const AXIS_THRESHOLD = 8;
@@ -15,6 +23,12 @@ const TRIGGER_PULL = 56;
 const HOLD_HEIGHT = 52;
 /** Finger travel is halved, as in the prototype, so the sheet feels weighted. */
 const RESISTANCE = 0.5;
+
+interface ActiveRefresh {
+  settled: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+  controller: AbortController;
+}
 
 /**
  * Touch pull-to-refresh for a discovery screen. It must be the first child of
@@ -31,6 +45,7 @@ export function PullToRefresh({ refresh }: { refresh: () => Promise<SimpleAction
   const indicator = useRef<HTMLDivElement>(null);
   const spinner = useRef<HTMLSpanElement>(null);
   const busy = useRef(false);
+  const active = useRef<ActiveRefresh | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { toast } = useUI();
@@ -51,8 +66,35 @@ export function PullToRefresh({ refresh }: { refresh: () => Promise<SimpleAction
     if (spinner.current) spinner.current.style.transform = "";
   }, []);
 
+  const settle = useCallback(
+    (request: ActiveRefresh, message?: string) => {
+      if (request.settled) return;
+      request.settled = true;
+      if (request.timer) {
+        clearTimeout(request.timer);
+        request.timer = null;
+      }
+      // A server action cannot accept an AbortSignal. This aborts the local
+      // wait and marks any late response stale; server-side work may continue.
+      request.controller.abort();
+      if (active.current === request) active.current = null;
+      busy.current = false;
+      setRefreshing(false);
+      if (message) setError(message);
+      collapse();
+    },
+    [collapse],
+  );
+
   const startRefresh = useCallback(async () => {
     if (busy.current) return;
+    if (!isBrowserOnline()) {
+      setRefreshing(false);
+      setError(OFFLINE_REFRESH_MESSAGE);
+      collapse();
+      return;
+    }
+
     busy.current = true;
     setRefreshing(true);
     setError(null);
@@ -64,21 +106,73 @@ export function PullToRefresh({ refresh }: { refresh: () => Promise<SimpleAction
       element.classList.add("go");
     }
 
+    const request: ActiveRefresh = {
+      settled: false,
+      timer: null,
+      controller: new AbortController(),
+    };
+    active.current = request;
+
+    const aborted = new Promise<never>((_, reject) => {
+      const onAbort = () => {
+        const abortError = new Error("Refresh aborted.");
+        abortError.name = "AbortError";
+        reject(abortError);
+      };
+      if (request.controller.signal.aborted) onAbort();
+      else request.controller.signal.addEventListener("abort", onAbort, { once: true });
+    });
+
+    request.timer = setTimeout(() => {
+      settle(request, TIMEOUT_REFRESH_MESSAGE);
+    }, REFRESH_TIMEOUT_MS);
+
     try {
-      const result = await latest.current.refresh();
+      const result = await Promise.race([
+        Promise.resolve().then(() => latest.current.refresh()),
+        aborted,
+      ]);
+      if (request.settled) return;
       if (result.ok) {
+        settle(request);
         latest.current.toast("Events updated");
       } else {
-        setError(result.error);
+        settle(request, result.error || GENERIC_REFRESH_MESSAGE);
       }
-    } catch {
-      setError("Could not refresh events. Check your connection and try again.");
-    } finally {
-      busy.current = false;
-      setRefreshing(false);
-      collapse();
+    } catch (caught) {
+      if (request.settled) return;
+      settle(request, refreshFailureMessage(caught, isBrowserOnline()));
     }
-  }, [collapse]);
+  }, [collapse, settle]);
+
+  useEffect(() => {
+    const onOffline = () => {
+      const request = active.current;
+      if (request) settle(request, OFFLINE_REFRESH_MESSAGE);
+    };
+    const onOnline = () => {
+      // Restore the normal state but never start a request on our own.
+      setError((current) => (current === OFFLINE_REFRESH_MESSAGE ? null : current));
+    };
+
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [settle]);
+
+  useEffect(() => {
+    return () => {
+      const request = active.current;
+      if (!request) return;
+      request.settled = true;
+      if (request.timer) clearTimeout(request.timer);
+      request.controller.abort();
+      active.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const host = indicator.current;
