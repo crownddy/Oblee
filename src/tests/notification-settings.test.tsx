@@ -20,6 +20,7 @@ const initial: NotificationPreferences = {
   savedEventsEnabled: true,
   reminderDayBeforeTime: "19:00",
   reminderEventDayTime: "08:00",
+  timezone: "Africa/Lagos",
   categories: ["party"],
 };
 
@@ -66,9 +67,22 @@ describe("NotificationSettings", () => {
       savedEventsEnabled: true,
       reminderDayBeforeTime: "19:00",
       reminderEventDayTime: "08:00",
+      timezone: "Africa/Lagos",
       categories: ["party", "music"],
     });
     expect(await screen.findByText("Notification settings saved.")).toBeInTheDocument();
+  });
+
+  it("saves a changed time zone", async () => {
+    const user = userEvent.setup();
+    renderSettings();
+
+    const input = screen.getByLabelText(/your time zone/i);
+    await user.clear(input);
+    await user.type(input, "Europe/London");
+    await user.click(screen.getByRole("button", { name: /save notification settings/i }));
+
+    expect(saveAction).toHaveBeenCalledWith(expect.objectContaining({ timezone: "Europe/London" }));
   });
 
   it("disables the dependent controls when all notifications are off", async () => {

@@ -133,6 +133,7 @@ export interface NotificationPreferences {
   savedEventsEnabled: boolean;
   reminderDayBeforeTime: string;
   reminderEventDayTime: string;
+  timezone: string;
   categories: NotificationCategory[];
 }
 

@@ -2,7 +2,11 @@ import { SiteHeader } from "@/components/layout/SiteHeader";
 import { NotificationList } from "@/components/notifications/NotificationList";
 import { requireUser } from "@/lib/auth/session";
 import { PRIVATE_ROBOTS } from "@/lib/seo";
-import { countUnreadNotifications, listNotifications } from "@/lib/services/notifications";
+import {
+  countUnreadNotifications,
+  getNotificationPreferences,
+  listNotifications,
+} from "@/lib/services/notifications";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -12,9 +16,10 @@ export const metadata = {
 
 export default async function NotificationsPage() {
   const viewer = await requireUser("/notifications");
-  const [notifications, unread] = await Promise.all([
+  const [notifications, unread, preferences] = await Promise.all([
     listNotifications(viewer),
     countUnreadNotifications(viewer),
+    getNotificationPreferences(viewer),
   ]);
 
   return (
@@ -29,7 +34,7 @@ export default async function NotificationsPage() {
             </span>
           </div>
 
-          <NotificationList initial={notifications} />
+          <NotificationList initial={notifications} timezone={preferences.timezone} />
         </div>
       </div>
     </div>

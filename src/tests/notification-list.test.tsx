@@ -1,15 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NotificationList } from "@/components/notifications/NotificationList";
 import type { AppNotification } from "@/lib/types/domain";
 
 const markOne = vi.hoisted(() => vi.fn(async () => ({ ok: true as const })));
 const markAll = vi.hoisted(() => vi.fn(async () => ({ ok: true as const })));
+const listAll = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ ok: true; notifications: AppNotification[] }> => ({
+    ok: true,
+    notifications: [],
+  })),
+);
 
 vi.mock("@/lib/actions/notifications", () => ({
   markNotificationReadAction: markOne,
   markAllNotificationsReadAction: markAll,
+  listNotificationsAction: listAll,
 }));
 
 const base: AppNotification = {
@@ -40,13 +47,15 @@ const items: AppNotification[] = [
 beforeEach(() => {
   markOne.mockClear();
   markAll.mockClear();
+  listAll.mockClear();
+  listAll.mockResolvedValue({ ok: true, notifications: [] });
 });
 
 afterEach(cleanup);
 
 describe("NotificationList", () => {
   it("shows the unread count and both notifications", () => {
-    render(<NotificationList initial={items} />);
+    render(<NotificationList initial={items} timezone="Africa/Lagos" />);
 
     expect(screen.getByText("1 unread")).toBeInTheDocument();
     expect(screen.getByText("Tomorrow: Rooftop Party")).toBeInTheDocument();
@@ -54,7 +63,7 @@ describe("NotificationList", () => {
   });
 
   it("links to the event only when the viewer may open it", () => {
-    render(<NotificationList initial={items} />);
+    render(<NotificationList initial={items} timezone="Africa/Lagos" />);
 
     expect(screen.getByRole("link", { name: "Open event" })).toHaveAttribute("href", "/events/e1");
     expect(screen.getByText("Event unavailable")).toBeInTheDocument();
@@ -62,7 +71,7 @@ describe("NotificationList", () => {
 
   it("marks one notification as read", async () => {
     const user = userEvent.setup();
-    render(<NotificationList initial={items} />);
+    render(<NotificationList initial={items} timezone="Africa/Lagos" />);
 
     await user.click(screen.getByRole("button", { name: "Mark as read" }));
 
@@ -73,7 +82,7 @@ describe("NotificationList", () => {
 
   it("marks every notification as read", async () => {
     const user = userEvent.setup();
-    render(<NotificationList initial={items} />);
+    render(<NotificationList initial={items} timezone="Africa/Lagos" />);
 
     await user.click(screen.getByRole("button", { name: "Mark all as read" }));
 
@@ -82,8 +91,22 @@ describe("NotificationList", () => {
     expect(screen.getByRole("button", { name: "Mark all as read" })).toBeDisabled();
   });
 
+  it("refreshes when a new notification arrives", async () => {
+    listAll.mockResolvedValueOnce({
+      ok: true,
+      notifications: [{ ...base, id: "n3", title: "New event reminder" }],
+    });
+    render(<NotificationList initial={items} timezone="Africa/Lagos" />);
+
+    act(() => {
+      window.dispatchEvent(new Event("oblee:notification"));
+    });
+
+    expect(await screen.findByText("New event reminder")).toBeInTheDocument();
+  });
+
   it("shows an empty state with a way to find events", () => {
-    render(<NotificationList initial={[]} />);
+    render(<NotificationList initial={[]} timezone="Africa/Lagos" />);
 
     expect(screen.getByText("No notifications yet")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Explore events" })).toHaveAttribute("href", "/explore");

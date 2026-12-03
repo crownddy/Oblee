@@ -1,6 +1,7 @@
 /**
- * Supabase configuration. Public keys only — the service role key is never
- * required by Oblee and must not be exposed to the browser.
+ * Supabase configuration. Only public keys are exported here. The service role
+ * key is read in admin.server.ts for server-side dispatch and must never reach
+ * the browser bundle.
  */
 
 const url = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim();

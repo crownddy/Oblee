@@ -111,12 +111,49 @@ export function relativeDay(iso: string, timezone: string = DEFAULT_TIMEZONE, no
   return Math.round((target - base) / 86_400_000);
 }
 
+/**
+ * Offset of a zone at a given instant, in milliseconds. Intl formats the
+ * instant in the target zone; comparing that wall clock with the same fields
+ * interpreted as UTC gives the zone's offset without relying on a fixed list.
+ */
+function timezoneOffsetMs(instant: Date, timezone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(instant);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value ?? 0);
+
+  const hour = value("hour") === 24 ? 0 : value("hour");
+  const wallClockAsUtc = Date.UTC(
+    value("year"),
+    value("month") - 1,
+    value("day"),
+    hour,
+    value("minute"),
+    value("second"),
+  );
+  return wallClockAsUtc - instant.getTime();
+}
+
 /** Builds the event start instant from a calendar date, wall-clock time and timezone. */
 export function toInstant(date: string, time: string, timezone: string = DEFAULT_TIMEZONE): string {
-  // Africa/Lagos has a fixed UTC+01:00 offset (no DST). Other zones fall back to UTC.
-  const offsetMinutes = timezone === "Africa/Lagos" ? 60 : 0;
-  const utc = Date.parse(`${date}T${time}:00Z`);
-  return new Date(utc - offsetMinutes * 60_000).toISOString();
+  const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  const wallClockAsUtc = Date.UTC(year, month - 1, day, hour, minute, 0);
+
+  // First use the offset at the naive guess, then re-evaluate at the resolved
+  // instant so zones with daylight-saving transitions settle on the right side.
+  let instant = wallClockAsUtc - timezoneOffsetMs(new Date(wallClockAsUtc), timezone);
+  const correctedOffset = timezoneOffsetMs(new Date(instant), timezone);
+  instant = wallClockAsUtc - correctedOffset;
+  return new Date(instant).toISOString();
 }
 
 export function fromInstant(iso: string, timezone: string = DEFAULT_TIMEZONE): { date: string; time: string } {
@@ -162,16 +199,25 @@ export function pluralize(count: number, singular: string, plural?: string): str
   return `${count} ${count === 1 ? singular : (plural ?? `${singular}s`)}`;
 }
 
-export function formatNotificationTime(iso: string): string {
+export function formatNotificationTime(iso: string, timeZone?: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("en-NG", {
+
+  const options: Intl.DateTimeFormatOptions = {
     day: "numeric",
     month: "short",
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
-    timeZone: "Africa/Lagos",
     timeZoneName: "short",
-  }).format(date);
+  };
+
+  if (timeZone) {
+    try {
+      return new Intl.DateTimeFormat("en-NG", { ...options, timeZone }).format(date);
+    } catch {
+      // Fall through to the runtime's own zone for an invalid stored value.
+    }
+  }
+  return new Intl.DateTimeFormat("en-NG", options).format(date);
 }

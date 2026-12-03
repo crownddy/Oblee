@@ -265,6 +265,10 @@ export interface Database {
           dedupe_key: string;
           created_at: string;
           read_at: string | null;
+          push_claimed_at: string | null;
+          push_sent_at: string | null;
+          push_attempts: number;
+          push_error: string | null;
         };
         Insert: {
           id?: string;
@@ -277,9 +281,17 @@ export interface Database {
           dedupe_key: string;
           created_at?: string;
           read_at?: string | null;
+          push_claimed_at?: string | null;
+          push_sent_at?: string | null;
+          push_attempts?: number;
+          push_error?: string | null;
         };
         Update: {
           read_at?: string | null;
+          push_claimed_at?: string | null;
+          push_sent_at?: string | null;
+          push_attempts?: number;
+          push_error?: string | null;
         };
         Relationships: [];
       };
@@ -290,6 +302,7 @@ export interface Database {
           saved_events_enabled: boolean;
           reminder_day_before_time: string;
           reminder_event_day_time: string;
+          timezone: string;
           updated_at: string;
         };
         Insert: {
@@ -298,6 +311,7 @@ export interface Database {
           saved_events_enabled?: boolean;
           reminder_day_before_time?: string;
           reminder_event_day_time?: string;
+          timezone?: string;
           updated_at?: string;
         };
         Update: {
@@ -305,6 +319,7 @@ export interface Database {
           saved_events_enabled?: boolean;
           reminder_day_before_time?: string;
           reminder_event_day_time?: string;
+          timezone?: string;
         };
         Relationships: [];
       };
@@ -320,6 +335,43 @@ export interface Database {
           created_at?: string;
         };
         Update: never;
+        Relationships: [];
+      };
+      push_subscriptions: {
+        Row: {
+          id: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          user_agent: string | null;
+          created_at: string;
+          updated_at: string;
+          last_success_at: string | null;
+          last_error: string | null;
+          failure_count: number;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          user_agent?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          last_success_at?: string | null;
+          last_error?: string | null;
+          failure_count?: number;
+        };
+        Update: {
+          p256dh?: string;
+          auth?: string;
+          user_agent?: string | null;
+          last_success_at?: string | null;
+          last_error?: string | null;
+          failure_count?: number;
+        };
         Relationships: [];
       };
       event_reminders: {
@@ -401,6 +453,25 @@ export interface Database {
       archive_event: { Args: { p_event_id: string }; Returns: undefined };
       cancel_event: { Args: { p_event_id: string }; Returns: undefined };
       dispatch_due_notifications: { Args: { p_limit?: number }; Returns: number };
+      dispatch_my_due_notifications: { Args: Record<string, never>; Returns: number };
+      claim_pending_notifications: {
+        Args: { p_limit?: number };
+        Returns: Array<{
+          id: string;
+          user_id: string;
+          kind: NotificationKind;
+          title: string;
+          body: string;
+          event_id: string | null;
+          created_at: string;
+          push_attempts: number;
+        }>;
+      };
+      save_push_subscription: {
+        Args: { p_endpoint: string; p_p256dh: string; p_auth: string; p_user_agent?: string | null };
+        Returns: string;
+      };
+      delete_push_subscription: { Args: { p_endpoint: string }; Returns: number };
       set_notification_preferences: { Args: { payload: Json }; Returns: undefined };
       mark_notification_read: { Args: { p_notification_id: string }; Returns: undefined };
       mark_all_notifications_read: { Args: Record<string, never>; Returns: number };

@@ -20,11 +20,20 @@ export function NotificationBell() {
     refresh();
 
     const onChange = () => refresh();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
     window.addEventListener("oblee:notification", onChange);
+    window.addEventListener("oblee:notification-read", onChange);
     window.addEventListener("focus", onChange);
+    window.addEventListener("online", onChange);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener("oblee:notification", onChange);
+      window.removeEventListener("oblee:notification-read", onChange);
       window.removeEventListener("focus", onChange);
+      window.removeEventListener("online", onChange);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refresh]);
 

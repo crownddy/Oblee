@@ -1,17 +1,47 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
-import { markAllNotificationsReadAction, markNotificationReadAction } from "@/lib/actions/notifications";
+import {
+  listNotificationsAction,
+  markAllNotificationsReadAction,
+  markNotificationReadAction,
+} from "@/lib/actions/notifications";
 import { formatNotificationTime } from "@/lib/utils/format";
 import type { AppNotification } from "@/lib/types/domain";
 
-export function NotificationList({ initial }: { initial: AppNotification[] }) {
+export function NotificationList({
+  initial,
+  timezone,
+}: {
+  initial: AppNotification[];
+  timezone: string;
+}) {
   const [items, setItems] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const unread = items.filter((item) => !item.readAt).length;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const refresh = () => {
+      listNotificationsAction()
+        .then((result) => {
+          if (!cancelled && result.ok) setItems(result.notifications);
+        })
+        .catch(() => {
+          // Keep the last known list; the next event or page load retries.
+        });
+    };
+
+    window.addEventListener("oblee:notification", refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("oblee:notification", refresh);
+    };
+  }, []);
 
   const markOne = (id: string) => {
     startTransition(async () => {
@@ -23,7 +53,7 @@ export function NotificationList({ initial }: { initial: AppNotification[] }) {
       setError(null);
       const readAt = new Date().toISOString();
       setItems((current) => current.map((item) => (item.id === id ? { ...item, readAt } : item)));
-      window.dispatchEvent(new Event("oblee:notification"));
+      window.dispatchEvent(new Event("oblee:notification-read"));
     });
   };
 
@@ -37,7 +67,7 @@ export function NotificationList({ initial }: { initial: AppNotification[] }) {
       setError(null);
       const readAt = new Date().toISOString();
       setItems((current) => current.map((item) => (item.readAt ? item : { ...item, readAt })));
-      window.dispatchEvent(new Event("oblee:notification"));
+      window.dispatchEvent(new Event("oblee:notification-read"));
     });
   };
 
@@ -84,7 +114,7 @@ export function NotificationList({ initial }: { initial: AppNotification[] }) {
             <div className="nmeta">
               <b>{item.title}</b>
               <p>{item.body}</p>
-              <time dateTime={item.createdAt}>{formatNotificationTime(item.createdAt)}</time>
+              <time dateTime={item.createdAt}>{formatNotificationTime(item.createdAt, timezone)}</time>
               <div className="nact">
                 {item.eventHref ? (
                   <Link href={item.eventHref}>Open event</Link>

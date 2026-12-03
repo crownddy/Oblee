@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition, useSyncExternalStore } from "react";
 import { Alert } from "@/components/ui/Alert";
+import { BrowserNotificationSettings } from "@/components/notifications/BrowserNotificationSettings";
 import { Icon } from "@/components/ui/Icon";
 import { useStatusAlert } from "@/components/ui/useStatusAlert";
 import { NOTIFICATION_CATEGORIES, type NotificationCategory } from "@/lib/constants";
@@ -34,6 +35,8 @@ function Switch({
   );
 }
 
+const subscribeNoop = () => () => {};
+
 function clock(value: string): string {
   const [hours, minutes] = value.split(":").map(Number);
   if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return value;
@@ -46,6 +49,20 @@ export function NotificationSettings({ initial }: { initial: NotificationPrefere
   const [savedEnabled, setSavedEnabled] = useState(initial.savedEventsEnabled);
   const [dayBefore, setDayBefore] = useState(initial.reminderDayBeforeTime);
   const [eventDay, setEventDay] = useState(initial.reminderEventDayTime);
+  const [timezone, setTimezone] = useState(initial.timezone);
+  const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
+  const timezones = useMemo(() => {
+    if (!mounted) return [initial.timezone];
+    const supported =
+      (Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.(
+        "timeZone",
+      ) ?? [];
+    return supported.includes(initial.timezone) ? supported : [initial.timezone, ...supported];
+  }, [mounted, initial.timezone]);
+  const detectedTimezone = useMemo(
+    () => (mounted ? Intl.DateTimeFormat().resolvedOptions().timeZone : initial.timezone),
+    [mounted, initial.timezone],
+  );
   const [categories, setCategories] = useState<NotificationCategory[]>(initial.categories);
   const [state, setState] = useState<{ status: string; message?: string | null }>({ status: "idle" });
   const [pending, startTransition] = useTransition();
@@ -66,6 +83,7 @@ export function NotificationSettings({ initial }: { initial: NotificationPrefere
         savedEventsEnabled: savedEnabled,
         reminderDayBeforeTime: dayBefore,
         reminderEventDayTime: eventDay,
+        timezone,
         categories,
       });
       setState(
@@ -78,6 +96,8 @@ export function NotificationSettings({ initial }: { initial: NotificationPrefere
 
   return (
     <>
+      <BrowserNotificationSettings />
+
       <div className="card" style={{ marginTop: 0 }}>
         <div className="arow" style={{ paddingTop: 0 }}>
           <span className="meta">
@@ -111,8 +131,39 @@ export function NotificationSettings({ initial }: { initial: NotificationPrefere
         <h3 style={{ fontSize: 16 }}>Reminder times</h3>
       </div>
       <div className="card" style={{ marginTop: 0 }}>
-        <p className="muted" style={{ fontSize: 12, margin: "0 0 10px" }}>
-          Reminders follow each event&apos;s local time. Nigerian events use West Africa Time (WAT).
+        <label className="fl" style={{ marginTop: 0 }}>
+          Your time zone
+          <input
+            className="in"
+            list="oblee-timezones"
+            value={timezone}
+            onChange={(event) => setTimezone(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            disabled={disabled || !savedEnabled}
+          />
+          <datalist id="oblee-timezones">
+            {timezones.map((zone) => (
+              <option key={zone} value={zone} />
+            ))}
+          </datalist>
+          <small className="muted" style={{ fontSize: 11 }}>
+            {detectedTimezone && detectedTimezone !== timezone ? (
+              <button
+                type="button"
+                className="linklike"
+                onClick={() => setTimezone(detectedTimezone)}
+                disabled={disabled || !savedEnabled}
+              >
+                Use this device&apos;s time zone ({detectedTimezone})
+              </button>
+            ) : (
+              "Reminder times use this time zone."
+            )}
+          </small>
+        </label>
+        <p className="muted" style={{ fontSize: 12, margin: "10px 0" }}>
+          Reminder times use your time zone. Event dates use each event&apos;s local time.
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <label className="fl" style={{ marginTop: 0 }}>
