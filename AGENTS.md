@@ -102,6 +102,26 @@ Access rules:
   `NavigationMemory` in `AppShell` keeps that trail and each screen's `.body` scroll offset, because
   pages scroll inside `.body` where the browser's own scroll restoration cannot reach.
 
+- Saved-event reminders live in `event_reminders`. Saving writes one day-before and one event-day
+  row from `notification_preferences` (clock time in the member's time zone, calendar date from the
+  event's). `dispatch_due_notifications()` (service role) and `dispatch_my_due_notifications()` (the
+  signed-in member, used by `NotificationLive`) both prune reminders for unsaved, cancelled,
+  archived, removed or already-started events before inserting. Keep the two in step.
+- `claim_pending_notifications()` leases a notification once (10-minute lease, 5 attempts), so the
+  push sender can retry transient failures without sending twice. Never send push from a page or a
+  second scheduler.
+- Push needs `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (build-time), `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` and
+  `PUSH_DISPATCH_SECRET`. Next inlines `NEXT_PUBLIC_*` at build time, so a missing public key
+  silently disables `ensurePushSubscription()` until the next deployment.
+- `public/sw.js` only navigates to a same-origin absolute path; `//host` and `/\host` fall back to
+  `/notifications`. A focused tab suppresses the OS notification and leaves the popup to
+  `NotificationLive`.
+- `/api/notifications/diagnostics` is the read-only health check (dispatch secret or an admin
+  session). It must stay aggregate: no user ids, endpoints, keys or bodies, and the fallback must
+  never call an RPC just to see whether it exists. `verdict.scheduler` is only `running` when the
+  job is active and its latest `cron.job_run_details` run succeeded recently; otherwise it is
+  `disabled`, `never_run`, `failing`, `stalled`, `not_scheduled` or `unknown`.
+
 Gotchas:
 - Event statuses are only `published` / `archived` / `removed` (no draft).
 - The splash hides itself via `html[data-splash="seen"]`; it runs once per browser session.
