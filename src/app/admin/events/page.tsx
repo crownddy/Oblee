@@ -11,6 +11,7 @@ const STATUSES: Array<{ value: string; label: string }> = [
   { value: "", label: "All" },
   { value: "published", label: "Published" },
   { value: "archived", label: "Archived" },
+  { value: "cancelled", label: "Cancelled" },
   { value: "removed", label: "Removed" },
 ];
 

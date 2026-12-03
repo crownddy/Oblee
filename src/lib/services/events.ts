@@ -24,7 +24,7 @@ import { eventImagePath } from "@/lib/utils/images";
 import { resolveEventImages } from "@/lib/services/storage";
 
 const EVENT_COLUMNS =
-  "id, title, category, venue, city, starts_at, timezone, is_free, hero_image_url, color_from, color_to, status, organiser_id, tags, description, security_note, identity_note, visibility, published_at, archived_at, profiles!events_organiser_id_fkey(full_name, avatar_url), featured_events(rank)";
+  "id, title, category, venue, city, starts_at, timezone, is_free, ladies_free, hero_image_url, color_from, color_to, status, organiser_id, tags, description, security_note, identity_note, visibility, published_at, archived_at, profiles!events_organiser_id_fkey(full_name, avatar_url), featured_events(rank)";
 
 const EVENT_LIST_COLUMNS = `${EVENT_COLUMNS}, event_ticket_tiers(price)`;
 
@@ -44,10 +44,11 @@ interface EventRow {
   starts_at: string;
   timezone: string;
   is_free: boolean;
+  ladies_free: boolean;
   hero_image_url: string | null;
   color_from: string;
   color_to: string;
-  status: "published" | "archived" | "removed";
+  status: "published" | "archived" | "removed" | "cancelled";
   organiser_id: string;
   tags: string[] | null;
   description: string;
@@ -118,6 +119,7 @@ function mapSummary(
     startsAt: row.starts_at,
     timezone: normaliseTimezone(row.timezone),
     isFree: row.is_free,
+    ladiesFree: row.ladies_free,
     heroImageUrl: coverUrl(row, images),
     colorFrom: row.color_from,
     colorTo: row.color_to,
@@ -419,7 +421,7 @@ export async function listEventsForOrganiser(
     .from("events")
     .select(EVENT_LIST_COLUMNS)
     .eq("organiser_id", organiserId)
-    .eq("status", options.archived ? "archived" : "published")
+    .in("status", options.archived ? ["archived"] : ["published", "cancelled"])
     .order("starts_at", { ascending: !options.archived });
 
   if (error) {

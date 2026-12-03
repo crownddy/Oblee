@@ -52,6 +52,7 @@ function event(overrides: Partial<EventDetail> = {}): EventDetail {
     startsAt: "2026-12-28T20:00:00.000Z",
     timezone: "Africa/Lagos",
     isFree: false,
+    ladiesFree: false,
     heroImageUrl: null,
     colorFrom: "#6a47f5",
     colorTo: "#c026d3",

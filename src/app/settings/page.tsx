@@ -2,10 +2,12 @@ import Link from "next/link";
 import { PRIVATE_ROBOTS } from "@/lib/seo";
 import pkg from "../../../package.json";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { NotificationSettings } from "@/components/notifications/NotificationSettings";
 import { AppearanceSection } from "@/components/settings/AppearanceSection";
 import { Icon } from "@/components/ui/Icon";
 import { logoutAction } from "@/lib/actions/auth";
 import { getViewer } from "@/lib/auth/session";
+import { getNotificationPreferences } from "@/lib/services/notifications";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -30,12 +32,18 @@ export default async function SettingsPage() {
           <div className="sec">
             <h3>Notifications</h3>
           </div>
-          <div className="card" style={{ marginTop: 0 }}>
-            <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
-              Oblee does not send notifications yet. Event reminders and messages from organisers will appear here
-              once they exist.
-            </p>
-          </div>
+          {viewer ? (
+            <NotificationSettings initial={await getNotificationPreferences(viewer)} />
+          ) : (
+            <div className="card" style={{ marginTop: 0 }}>
+              <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
+                Sign in to choose which events alert you and when Oblee reminds you.
+              </p>
+              <Link className="btn full" href="/login?next=/settings" style={{ marginTop: 10 }}>
+                Sign in
+              </Link>
+            </div>
+          )}
 
           <div className="sec">
             <h3>Privacy &amp; safety</h3>

@@ -116,6 +116,10 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
                   <span className="badge warn" style={{ marginBottom: 4, display: "inline-block" }}>
                     Archived
                   </span>
+                ) : event.status === "cancelled" ? (
+                  <span className="badge danger" style={{ marginBottom: 4, display: "inline-block" }}>
+                    Cancelled
+                  </span>
                 ) : null}
                 <EventCard event={event} signedIn href={`/events/${event.id}`} />
               </div>

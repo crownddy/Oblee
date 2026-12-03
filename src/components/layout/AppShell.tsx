@@ -3,10 +3,11 @@
 import { usePathname } from "next/navigation";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { NavigationMemory } from "@/components/layout/NavigationMemory";
+import { NotificationLive } from "@/components/notifications/NotificationLive";
 import { Splash } from "@/components/layout/Splash";
 import { UIProvider } from "@/components/ui/UIProvider";
 
-const NAV_ROUTES = new Set(["/", "/explore", "/saved", "/profile", "/settings"]);
+const NAV_ROUTES = new Set(["/", "/explore", "/saved", "/profile", "/settings", "/notifications"]);
 
 const FLAKES = Array.from({ length: 40 }, (_, index) => {
   const seed = (value: number) => {
@@ -34,6 +35,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <NavigationMemory />
       <UIProvider>
         {children}
+        <NotificationLive />
         {showNav ? <BottomNav /> : null}
       </UIProvider>
       <div className="snow" aria-hidden="true">

@@ -27,6 +27,7 @@ function summary(overrides: Partial<EventSummary> = {}): EventSummary {
     startsAt: "2026-12-28T20:00:00.000Z",
     timezone: "Africa/Lagos",
     isFree: true,
+    ladiesFree: false,
     heroImageUrl: null,
     colorFrom: "#6a47f5",
     colorTo: "#c026d3",
