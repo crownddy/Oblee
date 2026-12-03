@@ -193,7 +193,13 @@ function schemaChecks(report: SchemaReport): SchemaCheck[] {
   checks.push({ name: "scheduler:pg_cron", ok: report.scheduler.pgCronInstalled });
   checks.push({ name: "scheduler:job", ok: report.scheduler.jobScheduled });
   checks.push({ name: "scheduler:active", ok: report.scheduler.jobActive });
-  checks.push({ name: "scheduler:history", ok: report.scheduler.historyAvailable });
+
+  // Without pg_cron there is no history to expect, so the check is not
+  // applicable rather than failed.
+  let historyOk: boolean | null = null;
+  if (report.scheduler.historyAvailable) historyOk = true;
+  else if (report.scheduler.pgCronInstalled === true) historyOk = false;
+  checks.push({ name: "scheduler:history", ok: historyOk });
   checks.push({
     name: "scheduler:last_run",
     ok: report.scheduler.lastRunSucceeded,
