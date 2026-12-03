@@ -31,6 +31,12 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     description: DEFAULT_DESCRIPTION,
     applicationName: "Oblee",
+    manifest: "/manifest.webmanifest",
+    appleWebApp: {
+      capable: true,
+      title: "Oblee",
+      statusBarStyle: "default",
+    },
     openGraph: {
       title: DEFAULT_TITLE,
       description: "Discover parties, concerts, festivals and owambe across Africa.",

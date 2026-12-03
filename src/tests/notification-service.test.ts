@@ -85,6 +85,7 @@ describe("notification service", () => {
           saved_events_enabled: true,
           reminder_day_before_time: "06:15:00",
           reminder_event_day_time: "21:45:00",
+          timezone: "Africa/Lagos",
         },
         error: null,
       })),
@@ -106,6 +107,7 @@ describe("notification service", () => {
       savedEventsEnabled: true,
       reminderDayBeforeTime: "06:15",
       reminderEventDayTime: "21:45",
+      timezone: "Africa/Lagos",
       categories: ["party"],
     });
   });
@@ -130,6 +132,7 @@ describe("notification service", () => {
       savedEventsEnabled: true,
       reminderDayBeforeTime: "19:00",
       reminderEventDayTime: "08:00",
+      timezone: "Africa/Lagos",
       categories: [],
     });
   });

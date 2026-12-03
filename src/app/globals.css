@@ -957,6 +957,23 @@ select.in {
   z-index: 2;
 }
 
+.linklike {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pri);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.linklike[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .btn {
   flex: 1;
   height: 52px;

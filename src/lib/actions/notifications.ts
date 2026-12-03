@@ -5,8 +5,12 @@ import { z } from "zod";
 import { getViewer, requireUser } from "@/lib/auth/session";
 import { CONFIG_REQUIRED_MESSAGE, isSupabaseConfigured } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { countUnreadNotifications } from "@/lib/services/notifications";
+import {
+  countUnreadNotifications,
+  listNotifications,
+} from "@/lib/services/notifications";
 import { notificationSettingsSchema, type NotificationSettingsInput } from "@/lib/validation/notifications";
+import type { AppNotification } from "@/lib/types/domain";
 
 export type NotificationActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -28,6 +32,7 @@ export async function saveNotificationPreferencesAction(
       saved_events_enabled: parsed.data.savedEventsEnabled,
       reminder_day_before_time: parsed.data.reminderDayBeforeTime,
       reminder_event_day_time: parsed.data.reminderEventDayTime,
+      timezone: parsed.data.timezone,
       categories: parsed.data.categories,
     },
   });
@@ -46,6 +51,45 @@ export async function getUnreadNotificationCountAction(): Promise<number> {
   const viewer = await getViewer();
   if (!viewer || !isSupabaseConfigured) return 0;
   return countUnreadNotifications(viewer);
+}
+
+export type ListNotificationsResult =
+  | { ok: true; notifications: AppNotification[] }
+  | { ok: false; error: string };
+
+export async function listNotificationsAction(): Promise<ListNotificationsResult> {
+  const viewer = await getViewer();
+  if (!viewer || !isSupabaseConfigured) {
+    return { ok: false, error: "Sign in to load notifications." };
+  }
+  try {
+    return { ok: true, notifications: await listNotifications(viewer) };
+  } catch {
+    return { ok: false, error: "Could not load your notifications." };
+  }
+}
+
+/**
+ * Materialises this member's due reminders without a service role. It is the
+ * fallback that keeps reminders working when pg_cron and the external scheduler
+ * are unavailable.
+ */
+export async function dispatchMyNotificationsAction(): Promise<number> {
+  const viewer = await getViewer();
+  if (!viewer || !isSupabaseConfigured) return 0;
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("dispatch_my_due_notifications");
+  if (error) {
+    console.error("dispatch_my_due_notifications", error.message);
+    return 0;
+  }
+
+  const dispatched = typeof data === "number" ? data : 0;
+  if (dispatched > 0) {
+    revalidatePath("/notifications");
+  }
+  return dispatched;
 }
 
 export async function markNotificationReadAction(notificationId: string): Promise<NotificationActionResult> {

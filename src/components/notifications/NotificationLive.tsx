@@ -1,14 +1,30 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import {
+  dispatchMyNotificationsAction,
+  listNotificationsAction,
+} from "@/lib/actions/notifications";
+import { savePushSubscriptionAction } from "@/lib/actions/push";
+import { pickCatchUpNotification } from "@/lib/notifications/delivery";
+import {
+  browserAlertsEnabled,
+  browserEnvironment,
+  ensurePushSubscription,
+  permissionState,
+  registerNotificationServiceWorker,
+  showBrowserNotification,
+} from "@/lib/push/browser";
+import { isPushPublicConfigured } from "@/lib/push/config";
 
 const SEEN_KEY = "oblee:notification-popups";
 const MAX_SEEN = 50;
-const AUTO_DISMISS_MS = 10_000;
+const AUTO_DISMISS_MS = 12_000;
+const TICK_MS = 60_000;
 
 export interface IncomingNotification {
   id: string;
@@ -40,13 +56,122 @@ function writeSeen(seen: Set<string>) {
   }
 }
 
+function remember(seen: Set<string>, id: string) {
+  seen.add(id);
+  while (seen.size > MAX_SEEN) {
+    const oldest = seen.values().next().value;
+    if (!oldest) break;
+    seen.delete(oldest);
+  }
+  writeSeen(seen);
+}
+
+function forget(seen: Set<string>, id: string) {
+  seen.delete(id);
+  writeSeen(seen);
+}
+
 export function NotificationLive() {
   const [popup, setPopup] = useState<IncomingNotification | null>(null);
   const seen = useRef<Set<string>>(new Set());
+  const active = useRef(true);
+  const signedIn = useRef(false);
 
   useEffect(() => {
+    active.current = true;
     seen.current = readSeen();
+
+    // A push shown by the service worker is already visible to the user. Mark
+    // it before the next catch-up tick so returning to the tab does not show a
+    // second popup for the same notification.
+    const onWorkerMessage = (event: MessageEvent) => {
+      if (event.data?.type === "oblee:pushshown" && typeof event.data.id === "string") {
+        remember(seen.current, event.data.id);
+      }
+    };
+    navigator.serviceWorker?.addEventListener("message", onWorkerMessage);
+
+    return () => {
+      active.current = false;
+      navigator.serviceWorker?.removeEventListener("message", onWorkerMessage);
+    };
   }, []);
+
+  const present = useCallback(async (row: IncomingNotification) => {
+    if (!active.current || !shouldShowPopup(seen.current, row.id)) return;
+
+    // Reserve synchronously so two overlapping ticks cannot show the same
+    // notification twice while the browser notification call is in flight.
+    remember(seen.current, row.id);
+
+    // Update the bell and the notification centre even when the popup is
+    // suppressed because the tab is hidden.
+    window.dispatchEvent(new CustomEvent("oblee:notification", { detail: row }));
+
+    if (document.visibilityState === "visible") {
+      if (active.current) setPopup(row);
+      return;
+    }
+
+    const shown = await showBrowserNotification(row.title, row.body, {
+      tag: `oblee-${row.id}`,
+    });
+    if (!shown) forget(seen.current, row.id);
+  }, []);
+
+  const catchUp = useCallback(async () => {
+    let result: Awaited<ReturnType<typeof listNotificationsAction>>;
+    try {
+      result = await listNotificationsAction();
+    } catch {
+      return;
+    }
+    if (!result.ok) return;
+    const next = pickCatchUpNotification(result.notifications, seen.current);
+    if (next) {
+      await present({ id: next.id, title: next.title, body: next.body });
+    }
+  }, [present]);
+
+  const tick = useCallback(async () => {
+    if (!signedIn.current) return;
+    try {
+      await dispatchMyNotificationsAction();
+      await catchUp();
+    } catch {
+      // A transient network failure is retried on the next tick.
+    }
+  }, [catchUp]);
+
+  useEffect(() => {
+    void registerNotificationServiceWorker();
+    void tick();
+
+    // Keep the user-scoped dispatcher running even while the tab is hidden.
+    // Browsers throttle background timers, so this is a fallback; the scheduled
+    // dispatcher and Web Push are still the reliable path for a closed tab.
+    const interval = window.setInterval(() => {
+      void tick();
+    }, TICK_MS);
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void tick();
+    };
+    const onOnline = () => {
+      void tick();
+    };
+
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [tick]);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -60,9 +185,43 @@ export function NotificationLive() {
       supabase.auth
         .getSession()
         .then(({ data }) => {
-          if (cancelled || !data.session) return;
+          if (cancelled) return;
+          if (!data.session) {
+            signedIn.current = false;
+            return;
+          }
 
+          signedIn.current = true;
           const userId = data.session.user.id;
+          void tick();
+
+          // Re-save an existing browser subscription so a shared browser is
+          // always assigned to the member who is signed in now.
+          const syncPush = () => {
+            if (!browserAlertsEnabled()) return;
+            if (permissionState(browserEnvironment()) !== "granted" || !isPushPublicConfigured) return;
+            void ensurePushSubscription()
+              .then((subscription) => {
+                if (!subscription) return;
+                void savePushSubscriptionAction(subscription.toJSON())
+                  .then(() => window.dispatchEvent(new Event("oblee:push-subscription")))
+                  .catch(() => {});
+              })
+              .catch(() => {});
+          };
+          syncPush();
+
+          const onWorkerMessage = (event: MessageEvent) => {
+            if (event.data?.type === "oblee:pushsubscriptionchange") syncPush();
+          };
+          const onSync = () => {
+            if (document.visibilityState === "visible") syncPush();
+          };
+          navigator.serviceWorker?.addEventListener("message", onWorkerMessage);
+          window.addEventListener("online", syncPush);
+          window.addEventListener("focus", onSync);
+          document.addEventListener("visibilitychange", onSync);
+
           const channel = supabase
             .channel("oblee-notifications")
             .on(
@@ -76,22 +235,23 @@ export function NotificationLive() {
               (payload) => {
                 const row = payload.new as Partial<IncomingNotification>;
                 if (!row.id || !row.title || !row.body) return;
-                if (!shouldShowPopup(seen.current, row.id)) return;
-
-                seen.current.add(row.id);
-                writeSeen(seen.current);
-                window.dispatchEvent(new CustomEvent("oblee:notification", { detail: row }));
-                setPopup({ id: row.id, title: row.title, body: row.body });
+                void present({ id: row.id, title: row.title, body: row.body });
               },
             )
-            .subscribe();
+            .subscribe((status) => {
+              if (status === "SUBSCRIBED") void tick();
+            });
 
           unsubscribe = () => {
+            navigator.serviceWorker?.removeEventListener("message", onWorkerMessage);
+            window.removeEventListener("online", syncPush);
+            window.removeEventListener("focus", onSync);
+            document.removeEventListener("visibilitychange", onSync);
             void supabase.removeChannel(channel);
           };
         })
         .catch(() => {
-          // Realtime is optional; the notification centre still works.
+          // Realtime is optional; polling and catch-up still run.
         });
     } catch {
       // Missing config or a blocked websocket: no popup, no crash.
@@ -101,11 +261,13 @@ export function NotificationLive() {
       cancelled = true;
       unsubscribe?.();
     };
-  }, []);
+  }, [present, tick]);
 
   useEffect(() => {
     if (!popup) return;
-    const timer = window.setTimeout(() => setPopup(null), AUTO_DISMISS_MS);
+    const timer = window.setTimeout(() => {
+      if (active.current) setPopup(null);
+    }, AUTO_DISMISS_MS);
     return () => window.clearTimeout(timer);
   }, [popup]);
 

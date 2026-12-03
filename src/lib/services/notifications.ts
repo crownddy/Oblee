@@ -1,11 +1,13 @@
 import {
   DEFAULT_REMINDER_DAY_BEFORE,
   DEFAULT_REMINDER_EVENT_DAY,
+  DEFAULT_TIMEZONE,
   isNotificationCategory,
   type NotificationCategory,
 } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { normaliseTimezone } from "@/lib/utils/format";
 import type { AppNotification, NotificationPreferences, Viewer } from "@/lib/types/domain";
 import type { NotificationKind } from "@/lib/types/database";
 
@@ -98,6 +100,7 @@ export async function getNotificationPreferences(viewer: Viewer): Promise<Notifi
     savedEventsEnabled: true,
     reminderDayBeforeTime: DEFAULT_REMINDER_DAY_BEFORE,
     reminderEventDayTime: DEFAULT_REMINDER_EVENT_DAY,
+    timezone: DEFAULT_TIMEZONE,
     categories: [],
   };
   if (!isSupabaseConfigured) return defaults;
@@ -106,7 +109,7 @@ export async function getNotificationPreferences(viewer: Viewer): Promise<Notifi
   const [prefsResult, categoriesResult] = await Promise.all([
     supabase
       .from("notification_preferences")
-      .select("all_enabled, saved_events_enabled, reminder_day_before_time, reminder_event_day_time")
+      .select("all_enabled, saved_events_enabled, reminder_day_before_time, reminder_event_day_time, timezone")
       .eq("user_id", viewer.id)
       .maybeSingle(),
     supabase
@@ -134,6 +137,7 @@ export async function getNotificationPreferences(viewer: Viewer): Promise<Notifi
     savedEventsEnabled: prefs.saved_events_enabled,
     reminderDayBeforeTime: normaliseTime(prefs.reminder_day_before_time, defaults.reminderDayBeforeTime),
     reminderEventDayTime: normaliseTime(prefs.reminder_event_day_time, defaults.reminderEventDayTime),
+    timezone: normaliseTimezone(prefs.timezone),
     categories,
   };
 }

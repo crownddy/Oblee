@@ -31,6 +31,21 @@ describe("instant helpers", () => {
     const iso = toInstant("2026-01-01", "00:30", LAGOS);
     expect(dateKey(iso, LAGOS)).toBe("2026-01-01");
   });
+
+  it("uses the correct offset for a zone with daylight saving time", () => {
+    expect(toInstant("2026-07-01", "12:00", "America/New_York")).toBe("2026-07-01T16:00:00.000Z");
+    expect(toInstant("2026-01-01", "12:00", "America/New_York")).toBe("2026-01-01T17:00:00.000Z");
+    expect(toInstant("2026-07-01", "12:00", "Europe/London")).toBe("2026-07-01T11:00:00.000Z");
+    expect(toInstant("2026-01-01", "12:00", "Europe/London")).toBe("2026-01-01T12:00:00.000Z");
+  });
+
+  it("handles zones east of UTC without a hardcoded Lagos offset", () => {
+    expect(toInstant("2026-07-01", "12:00", "Asia/Tokyo")).toBe("2026-07-01T03:00:00.000Z");
+    expect(fromInstant("2026-07-01T03:00:00.000Z", "Asia/Tokyo")).toEqual({
+      date: "2026-07-01",
+      time: "12:00",
+    });
+  });
 });
 
 describe("labels", () => {

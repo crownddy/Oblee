@@ -38,6 +38,7 @@ const input = {
   savedEventsEnabled: false,
   reminderDayBeforeTime: "19:30",
   reminderEventDayTime: "08:15",
+  timezone: "Africa/Lagos",
   categories: ["party", "church"] as const,
 };
 
@@ -59,6 +60,7 @@ describe("notification actions", () => {
         saved_events_enabled: false,
         reminder_day_before_time: "19:30",
         reminder_event_day_time: "08:15",
+        timezone: "Africa/Lagos",
         categories: ["party", "church"],
       },
     });
