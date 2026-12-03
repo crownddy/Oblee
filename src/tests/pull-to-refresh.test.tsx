@@ -6,8 +6,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import { UIProvider } from "@/components/ui/UIProvider";
 import type { SimpleActionResult } from "@/lib/actions/events";
+import {
+  AUTH_REFRESH_MESSAGE,
+  GENERIC_REFRESH_MESSAGE,
+  NETWORK_REFRESH_MESSAGE,
+  OFFLINE_REFRESH_MESSAGE,
+  REFRESH_TIMEOUT_MS,
+  SERVER_REFRESH_MESSAGE,
+  TIMEOUT_REFRESH_MESSAGE,
+} from "@/lib/utils/refresh";
 
 const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf8");
+
+function setOnline(online: boolean) {
+  Object.defineProperty(window.navigator, "onLine", {
+    configurable: true,
+    value: online,
+  });
+}
 
 type Point = { x: number; y: number };
 type TouchType = "touchstart" | "touchmove" | "touchend" | "touchcancel";
@@ -48,6 +64,8 @@ async function pull(scroller: Element, from: Point, to: Point) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  setOnline(true);
   vi.restoreAllMocks();
 });
 
@@ -225,15 +243,186 @@ describe("pull to refresh", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("treats a rejected action as a failure", async () => {
-    const refresh = vi.fn(() => Promise.reject(new Error("offline")));
+  it("maps a network rejection to a friendly message", async () => {
+    const refresh = vi.fn(() => Promise.reject(new TypeError("Failed to fetch")));
     const { scroller } = setup(refresh);
 
     await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Could not refresh events");
-    expect(alert).not.toHaveTextContent("offline");
+    expect(alert).toHaveTextContent(NETWORK_REFRESH_MESSAGE);
+    expect(alert).not.toHaveTextContent("Failed to fetch");
+  });
+
+  it("maps an unexpected server response to a safe message", async () => {
+    const refresh = vi.fn(() =>
+      Promise.reject(new Error("An unexpected response was received from the server.")),
+    );
+    const { scroller } = setup(refresh);
+
+    await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(SERVER_REFRESH_MESSAGE);
+    expect(alert).not.toHaveTextContent("unexpected response");
+  });
+
+  it("survives an action that throws before returning a promise", async () => {
+    const refresh = vi.fn(() => {
+      throw new Error("synchronous failure");
+    });
+    const { scroller, indicator } = setup(refresh);
+
+    await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(GENERIC_REFRESH_MESSAGE);
+    expect(indicator.style.height).toBe("0px");
+  });
+
+  it("does not start a request while the browser is offline", async () => {
+    setOnline(false);
+    const refresh = vi.fn(async () => ({ ok: true }) as const);
+    const { scroller, indicator } = setup(refresh);
+
+    await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toHaveTextContent(OFFLINE_REFRESH_MESSAGE);
+    expect(indicator.style.height).toBe("0px");
+  });
+
+  it("stops the animation and preserves the failure when the connection drops mid-refresh", async () => {
+    let resolve: (value: SimpleActionResult) => void = () => {};
+    const refresh = vi.fn(
+      () =>
+        new Promise<SimpleActionResult>((done) => {
+          resolve = done;
+        }),
+    );
+    const { scroller, indicator } = setup(refresh);
+
+    await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(OFFLINE_REFRESH_MESSAGE);
+    expect(indicator.style.height).toBe("0px");
+    expect(screen.queryByText("Refreshing events")).toBeNull();
+
+    await act(async () => {
+      resolve({ ok: true });
+    });
+
+    expect(screen.queryByText("Events updated")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(OFFLINE_REFRESH_MESSAGE);
+  });
+
+  it("times out after 15 seconds and ignores the late response", async () => {
+    vi.useFakeTimers();
+    let resolve: (value: SimpleActionResult) => void = () => {};
+    const refresh = vi.fn(
+      () =>
+        new Promise<SimpleActionResult>((done) => {
+          resolve = done;
+        }),
+    );
+    const { scroller, indicator } = setup(refresh);
+
+    await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(TIMEOUT_REFRESH_MESSAGE);
+    expect(indicator.style.height).toBe("0px");
+    expect(screen.queryByText("Refreshing events")).toBeNull();
+
+    await act(async () => {
+      resolve({ ok: true });
+    });
+
+    expect(screen.queryByText("Events updated")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(TIMEOUT_REFRESH_MESSAGE);
+  });
+
+  it.each([
+    [500, SERVER_REFRESH_MESSAGE],
+    [503, SERVER_REFRESH_MESSAGE],
+  ])("maps HTTP %i to a safe server message", async (status, message) => {
+    const refresh = vi.fn(() =>
+      Promise.reject(Object.assign(new Error("upstream failure"), { status })),
+    );
+    const { scroller } = setup(refresh);
+
+    await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(alert).not.toHaveTextContent("upstream failure");
+  });
+
+  it("maps an expired session to a sign-in message", async () => {
+    const refresh = vi.fn(() =>
+      Promise.reject(Object.assign(new Error("Unauthorized"), { status: 401 })),
+    );
+    const { scroller } = setup(refresh);
+
+    await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(AUTH_REFRESH_MESSAGE);
+  });
+
+  it("allows an immediate retry after a failure", async () => {
+    const refresh = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error("Service Unavailable"), { status: 503 }))
+      .mockResolvedValueOnce({ ok: true });
+    const { scroller } = setup(refresh);
+
+    await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
+    expect(await screen.findByRole("alert")).toHaveTextContent(SERVER_REFRESH_MESSAGE);
+
+    await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
+
+    await waitFor(() => expect(screen.getByText("Events updated")).toBeInTheDocument());
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("clears the offline message when connectivity returns without auto-refreshing", async () => {
+    setOnline(false);
+    const refresh = vi.fn(async () => ({ ok: true }) as const);
+    const { scroller } = setup(refresh);
+
+    await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
+    expect(await screen.findByRole("alert")).toHaveTextContent(OFFLINE_REFRESH_MESSAGE);
+
+    setOnline(true);
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
+
+    await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
+    await waitFor(() => expect(screen.getByText("Events updated")).toBeInTheDocument());
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps existing events visible after a failed refresh", async () => {
+    const refresh = vi.fn(async () => ({ ok: false, error: GENERIC_REFRESH_MESSAGE }) as const);
+    const { scroller } = setup(refresh, <div data-testid="event">Existing event</div>);
+
+    await pull(scroller, { x: 100, y: 100 }, { x: 100, y: 240 });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(GENERIC_REFRESH_MESSAGE);
+    expect(screen.getByTestId("event")).toHaveTextContent("Existing event");
   });
 
   it("collapses on touchcancel without refreshing", async () => {
