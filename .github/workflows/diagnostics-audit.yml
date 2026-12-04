@@ -5,6 +5,12 @@ name: Diagnostics audit (read-only)
 # database function that mutates data or delivers a notification.
 on:
   workflow_dispatch:
+  # Scoped to this audit branch only. GitHub will not dispatch a workflow that
+  # has never existed on the default branch, so the push trigger is the
+  # on-demand entry point without touching main.
+  push:
+    branches:
+      - audit/diagnostics-readonly
 
 permissions:
   contents: read
