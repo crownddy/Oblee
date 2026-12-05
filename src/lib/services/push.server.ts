@@ -1,20 +1,34 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import { sendNotification, setVapidDetails, type PushSubscription as WebPushSubscription } from "web-push";
 import { isAllowedPushEndpoint } from "@/lib/push/endpoint";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin.server";
+import { classifyPushFailure, type PushPayload } from "@/lib/notifications/delivery";
 import {
-  buildPushPayload,
-  classifyPushFailure,
-  isReminderKind,
-  shouldPushNotification,
-  type PushPayload,
-} from "@/lib/notifications/delivery";
-import type { NotificationKind } from "@/lib/types/database";
+  runPushDispatch,
+  type ClaimedNotification,
+  type DispatchContext,
+  type DispatchEvent,
+  type DispatchPreferences,
+  type DispatchSubscription,
+  type PushDispatchPort,
+  type PushSendOutcome,
+  type PushSettleOutcome,
+  type PushSettleResult,
+} from "@/lib/notifications/push-dispatch";
 
 const publicKey = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "").trim();
 const privateKey = (process.env.VAPID_PRIVATE_KEY ?? "").trim();
 const subject = (process.env.VAPID_SUBJECT ?? "").trim();
+
+/**
+ * A reservation is fenced by a lease that must outlive the platform's function
+ * limit by a wide margin. 600s covers the default plans; raise it if the route
+ * is ever given a longer maxDuration.
+ */
+const PUSH_LEASE_SECONDS = 600;
+const PUSH_RELEASE_BACKOFF_SECONDS = 60;
 
 export const isPushConfigured = Boolean(publicKey && privateKey);
 
@@ -49,6 +63,23 @@ function logStep(step: string, detail: Record<string, unknown> = {}): void {
   console.info(`[notifications] ${step} ${JSON.stringify(detail)}`);
 }
 
+/**
+ * web-push applies this as a socket timeout: the request is destroyed and the
+ * promise rejects. It bounds inactivity, not total duration, so the lease margin
+ * must still exceed the platform's function limit.
+ */
+function providerTimeoutMs(): number {
+  const parsed = Number.parseInt(process.env.PUSH_PROVIDER_TIMEOUT_MS ?? "", 10);
+  if (!Number.isFinite(parsed)) return 10_000;
+  return Math.min(Math.max(parsed, 1_000), 30_000);
+}
+
+/** A timeout means the provider may already have accepted the push. */
+export function isProviderTimeout(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /socket timeout|timed? ?out|ETIMEDOUT|ESOCKETTIMEDOUT/i.test(message);
+}
+
 export type DispatchFailureCode = "migrations_missing" | "database_error";
 
 export class NotificationDispatchError extends Error {
@@ -78,13 +109,7 @@ export interface StoredPushSubscription {
   failure_count: number;
 }
 
-export interface PushSendOutcome {
-  subscriptionId: string;
-  ok: boolean;
-  expired: boolean;
-  statusCode?: number;
-  message?: string;
-}
+export type { PushSendOutcome } from "@/lib/notifications/push-dispatch";
 
 export interface PushDispatchSummary {
   configured: boolean;
@@ -94,6 +119,9 @@ export interface PushDispatchSummary {
   failed: number;
   removed: number;
   skipped: number;
+  settleErrors: number;
+  leaseLost: number;
+  rowErrors: number;
   durationMs: number;
 }
 
@@ -110,6 +138,7 @@ export async function sendPushToSubscriptions(
 ): Promise<PushSendOutcome[]> {
   configurePush();
   const body = JSON.stringify(payload);
+  const timeout = providerTimeoutMs();
 
   return Promise.all(
     subscriptions.map(async (subscription) => {
@@ -126,6 +155,7 @@ export async function sendPushToSubscriptions(
         const result = await sendNotification(toWebPushSubscription(subscription), body, {
           TTL: 60 * 60,
           urgency: "high",
+          timeout,
         });
         return { subscriptionId: subscription.id, ok: true, expired: false, statusCode: result.statusCode };
       } catch (error) {
@@ -134,6 +164,7 @@ export async function sendPushToSubscriptions(
           subscriptionId: subscription.id,
           ok: false,
           expired: failure.expired,
+          uncertain: isProviderTimeout(error),
           statusCode: failure.statusCode,
           message: failure.message,
         };
@@ -156,32 +187,45 @@ async function recordPushOutcomes(
       const subscription = byId.get(outcome.subscriptionId);
       if (!subscription) return;
 
+      // Scope every write to the owning member as well as the row id.
       if (outcome.expired) {
+        const { error } = await admin
+          .from("push_subscriptions")
+          .delete()
+          .eq("id", subscription.id)
+          .eq("user_id", subscription.user_id);
+        if (error) {
+          logStep("subscription_delete_failed", { id: subscription.id, message: error.message });
+          return;
+        }
         removed += 1;
-        await admin.from("push_subscriptions").delete().eq("id", outcome.subscriptionId);
         return;
       }
 
       if (outcome.ok) {
-        await admin
+        const { error } = await admin
           .from("push_subscriptions")
           .update({
             last_success_at: new Date().toISOString(),
             last_error: null,
             failure_count: 0,
           })
-          .eq("id", outcome.subscriptionId);
+          .eq("id", subscription.id)
+          .eq("user_id", subscription.user_id);
+        if (error) logStep("subscription_update_failed", { id: subscription.id, message: error.message });
         return;
       }
 
       failed += 1;
-      await admin
+      const { error } = await admin
         .from("push_subscriptions")
         .update({
           last_error: (outcome.message ?? "Push failed.").slice(0, 500),
           failure_count: subscription.failure_count + 1,
         })
-        .eq("id", outcome.subscriptionId);
+        .eq("id", subscription.id)
+        .eq("user_id", subscription.user_id);
+      if (error) logStep("subscription_update_failed", { id: subscription.id, message: error.message });
     }),
   );
 
@@ -224,16 +268,7 @@ export async function sendPushToUser(
   return { delivered, failed, removed };
 }
 
-interface ClaimedNotification {
-  id: string;
-  user_id: string;
-  kind: NotificationKind;
-  title: string;
-  body: string;
-  event_id: string | null;
-  created_at: string;
-  push_attempts: number;
-}
+type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
 
 interface PreferenceRow {
   user_id: string;
@@ -256,6 +291,164 @@ function savedPair(userId: string, eventId: string): string {
   return `${userId}:${eventId}`;
 }
 
+function createSupabasePushPort(admin: AdminClient): PushDispatchPort {
+  return {
+    async claim(limit, leaseId, leaseSeconds) {
+      const { data, error } = await admin.rpc("claim_pending_notifications_v2", {
+        p_limit: limit,
+        p_lease_id: leaseId,
+        p_lease_seconds: leaseSeconds,
+      });
+      if (error) {
+        if (isMissingSchemaObject(error)) {
+          throw new NotificationDispatchError(
+            "migrations_missing",
+            "public.claim_pending_notifications_v2 is missing; apply migration 0021.",
+          );
+        }
+        throw new NotificationDispatchError(
+          "database_error",
+          `claim_pending_notifications_v2: ${error.message}`,
+        );
+      }
+      return (data ?? []) as ClaimedNotification[];
+    },
+
+    async loadContext(userIds, eventIds) {
+      const [preferencesResult, subscriptionsResult, eventsResult, savedResult] = await Promise.all([
+        admin
+          .from("notification_preferences")
+          .select("user_id, all_enabled, saved_events_enabled")
+          .in("user_id", userIds),
+        admin
+          .from("push_subscriptions")
+          .select("id, user_id, endpoint, p256dh, auth, failure_count")
+          .in("user_id", userIds),
+        eventIds.length > 0
+          ? admin.from("events").select("id, status, starts_at").in("id", eventIds)
+          : Promise.resolve({ data: [], error: null }),
+        eventIds.length > 0
+          ? admin
+              .from("saved_events")
+              .select("user_id, event_id")
+              .in("user_id", userIds)
+              .in("event_id", eventIds)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+
+      if (preferencesResult.error) {
+        throw new NotificationDispatchError(
+          "database_error",
+          `notification_preferences: ${preferencesResult.error.message}`,
+        );
+      }
+      if (subscriptionsResult.error) {
+        if (isMissingSchemaObject(subscriptionsResult.error)) {
+          throw new NotificationDispatchError(
+            "migrations_missing",
+            "public.push_subscriptions is missing; apply migration 0018.",
+          );
+        }
+        throw new NotificationDispatchError(
+          "database_error",
+          `push_subscriptions: ${subscriptionsResult.error.message}`,
+        );
+      }
+      if (eventsResult.error) {
+        throw new NotificationDispatchError("database_error", `events: ${eventsResult.error.message}`);
+      }
+      if (savedResult.error) {
+        throw new NotificationDispatchError("database_error", `saved_events: ${savedResult.error.message}`);
+      }
+
+      const preferences = new Map<string, DispatchPreferences>(
+        ((preferencesResult.data ?? []) as PreferenceRow[]).map((row) => [
+          row.user_id,
+          { all_enabled: row.all_enabled, saved_events_enabled: row.saved_events_enabled },
+        ]),
+      );
+      const events = new Map<string, DispatchEvent>(
+        ((eventsResult.data ?? []) as EventRow[]).map((row) => [
+          row.id,
+          { status: row.status, starts_at: row.starts_at },
+        ]),
+      );
+      const stillSaved = new Set(
+        ((savedResult.data ?? []) as SavedEventRow[]).map((row) => savedPair(row.user_id, row.event_id)),
+      );
+      const subscriptionsByUser = new Map<string, DispatchSubscription[]>();
+      for (const subscription of (subscriptionsResult.data ?? []) as StoredPushSubscription[]) {
+        const current = subscriptionsByUser.get(subscription.user_id) ?? [];
+        current.push(subscription);
+        subscriptionsByUser.set(subscription.user_id, current);
+      }
+
+      return { preferences, subscriptionsByUser, events, stillSaved } satisfies DispatchContext;
+    },
+
+    async beginAttempt(id, leaseId) {
+      const { data, error } = await admin.rpc("begin_push_attempt", {
+        p_id: id,
+        p_lease_id: leaseId,
+      });
+      if (error) {
+        throw new NotificationDispatchError("database_error", `begin_push_attempt: ${error.message}`);
+      }
+      return typeof data === "number" ? data : null;
+    },
+
+    async send(subscriptions, payload) {
+      return sendPushToSubscriptions(subscriptions, payload as PushPayload);
+    },
+
+    async recordOutcomes(subscriptions, outcomes) {
+      return recordPushOutcomes(subscriptions, outcomes);
+    },
+
+    async settle(id, leaseId, outcome: PushSettleOutcome, error, requests) {
+      const { data, error: rpcError } = await admin.rpc("settle_push_notification", {
+        p_id: id,
+        p_lease_id: leaseId,
+        p_outcome: outcome,
+        p_error: error,
+        p_requests: requests,
+      });
+      if (rpcError) {
+        throw new NotificationDispatchError(
+          "database_error",
+          `settle_push_notification: ${rpcError.message}`,
+        );
+      }
+      return (data as PushSettleResult | null) ?? "lease_lost";
+    },
+
+    async release(id, leaseId, error, backoffSeconds) {
+      const { data, error: rpcError } = await admin.rpc("release_push_lease", {
+        p_id: id,
+        p_lease_id: leaseId,
+        p_error: error,
+        p_backoff_seconds: backoffSeconds,
+      });
+      if (rpcError) {
+        throw new NotificationDispatchError("database_error", `release_push_lease: ${rpcError.message}`);
+      }
+      return data === true;
+    },
+
+    async markUncertain(id, leaseId, error) {
+      const { data, error: rpcError } = await admin.rpc("mark_push_uncertain", {
+        p_id: id,
+        p_lease_id: leaseId,
+        p_error: error,
+      });
+      if (rpcError) {
+        throw new NotificationDispatchError("database_error", `mark_push_uncertain: ${rpcError.message}`);
+      }
+      return data === true;
+    },
+  };
+}
+
 export async function dispatchAndSendPush(limit = 200): Promise<PushDispatchSummary> {
   const startedAt = Date.now();
   const empty: PushDispatchSummary = {
@@ -266,10 +459,13 @@ export async function dispatchAndSendPush(limit = 200): Promise<PushDispatchSumm
     failed: 0,
     removed: 0,
     skipped: 0,
+    settleErrors: 0,
+    leaseLost: 0,
+    rowErrors: 0,
     durationMs: 0,
   };
 
-  let admin;
+  let admin: AdminClient;
   try {
     admin = createSupabaseAdminClient();
   } catch {
@@ -286,7 +482,7 @@ export async function dispatchAndSendPush(limit = 200): Promise<PushDispatchSumm
     if (isMissingSchemaObject(dispatchError)) {
       throw new NotificationDispatchError(
         "migrations_missing",
-        "public.dispatch_due_notifications is missing; apply migrations 0016 to 0020.",
+        "public.dispatch_due_notifications is missing; apply migrations 0016 to 0021.",
       );
     }
     throw new NotificationDispatchError("database_error", `dispatch_due_notifications: ${dispatchError.message}`);
@@ -300,177 +496,27 @@ export async function dispatchAndSendPush(limit = 200): Promise<PushDispatchSumm
     return { ...empty, dispatched: dispatchedCount, durationMs: Date.now() - startedAt };
   }
 
-  const { data: claimedData, error: claimError } = await admin.rpc("claim_pending_notifications", {
-    p_limit: limit,
+  const summary = await runPushDispatch(createSupabasePushPort(admin), {
+    limit,
+    leaseId: randomUUID(),
+    leaseSeconds: PUSH_LEASE_SECONDS,
+    releaseBackoffSeconds: PUSH_RELEASE_BACKOFF_SECONDS,
+    log: logStep,
   });
-  if (claimError) {
-    if (isMissingSchemaObject(claimError)) {
-      throw new NotificationDispatchError(
-        "migrations_missing",
-        "public.claim_pending_notifications is missing; apply migration 0018.",
-      );
-    }
-    throw new NotificationDispatchError("database_error", `claim_pending_notifications: ${claimError.message}`);
-  }
 
-  const claimed = (claimedData ?? []) as ClaimedNotification[];
-  if (claimed.length === 0) {
-    logStep("claim_empty", { dispatched: dispatchedCount });
-    return { ...empty, dispatched: dispatchedCount, durationMs: Date.now() - startedAt };
-  }
-
-  const userIds = [...new Set(claimed.map((notification) => notification.user_id))];
-  const reminderNotifications = claimed.filter(
-    (notification) => isReminderKind(notification.kind) && notification.event_id,
-  );
-  const eventIds = [...new Set(reminderNotifications.map((notification) => notification.event_id as string))];
-
-  const [preferencesResult, subscriptionsResult, eventsResult, savedResult] = await Promise.all([
-    admin
-      .from("notification_preferences")
-      .select("user_id, all_enabled, saved_events_enabled")
-      .in("user_id", userIds),
-    admin
-      .from("push_subscriptions")
-      .select("id, user_id, endpoint, p256dh, auth, failure_count")
-      .in("user_id", userIds),
-    eventIds.length > 0
-      ? admin.from("events").select("id, status, starts_at").in("id", eventIds)
-      : Promise.resolve({ data: [], error: null }),
-    reminderNotifications.length > 0
-      ? admin.from("saved_events").select("user_id, event_id").in("user_id", userIds).in("event_id", eventIds)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
-
-  if (preferencesResult.error) {
-    throw new NotificationDispatchError("database_error", `notification_preferences: ${preferencesResult.error.message}`);
-  }
-  if (subscriptionsResult.error) {
-    if (isMissingSchemaObject(subscriptionsResult.error)) {
-      throw new NotificationDispatchError(
-        "migrations_missing",
-        "public.push_subscriptions is missing; apply migration 0018.",
-      );
-    }
-    throw new NotificationDispatchError("database_error", `push_subscriptions: ${subscriptionsResult.error.message}`);
-  }
-  if (eventsResult.error) {
-    throw new NotificationDispatchError("database_error", `events: ${eventsResult.error.message}`);
-  }
-  if (savedResult.error) {
-    throw new NotificationDispatchError("database_error", `saved_events: ${savedResult.error.message}`);
-  }
-
-  const preferences = new Map(
-    ((preferencesResult.data ?? []) as PreferenceRow[]).map((row) => [row.user_id, row]),
-  );
-  const events = new Map(((eventsResult.data ?? []) as EventRow[]).map((row) => [row.id, row]));
-  const subscriptions = (subscriptionsResult.data ?? []) as StoredPushSubscription[];
-  const stillSaved = new Set(
-    ((savedResult.data ?? []) as SavedEventRow[]).map((row) => savedPair(row.user_id, row.event_id)),
-  );
-  const subscriptionsByUser = new Map<string, StoredPushSubscription[]>();
-  for (const subscription of subscriptions) {
-    const current = subscriptionsByUser.get(subscription.user_id) ?? [];
-    current.push(subscription);
-    subscriptionsByUser.set(subscription.user_id, current);
-  }
-
-  let pushed = 0;
-  let failed = 0;
-  let removed = 0;
-  let skipped = 0;
-
-  const settle = async (id: string, patch: { push_error: string | null; push_sent_at?: string }) => {
-    await admin.from("notifications").update(patch).eq("id", id);
-  };
-
-  for (const notification of claimed) {
-    const preference = preferences.get(notification.user_id);
-    const event = notification.event_id ? events.get(notification.event_id) : null;
-
-    // The reminder may have outlived its save. The delete trigger runs first in
-    // the normal path, but a claim can still race an unsave.
-    if (
-      isReminderKind(notification.kind) &&
-      notification.event_id &&
-      !stillSaved.has(savedPair(notification.user_id, notification.event_id))
-    ) {
-      skipped += 1;
-      await settle(notification.id, { push_sent_at: new Date().toISOString(), push_error: "event_unsaved" });
-      continue;
-    }
-
-    const allowed = shouldPushNotification(
-      {
-        kind: notification.kind,
-        readAt: null,
-      },
-      preference
-        ? { allEnabled: preference.all_enabled, savedEventsEnabled: preference.saved_events_enabled }
-        : null,
-      event ? { status: event.status, startsAt: event.starts_at } : null,
-    );
-
-    if (!allowed) {
-      skipped += 1;
-      await settle(notification.id, { push_sent_at: new Date().toISOString(), push_error: "preferences_off" });
-      continue;
-    }
-
-    const userSubscriptions = subscriptionsByUser.get(notification.user_id) ?? [];
-    if (userSubscriptions.length === 0) {
-      skipped += 1;
-      await settle(notification.id, { push_sent_at: new Date().toISOString(), push_error: "no_subscriptions" });
-      continue;
-    }
-
-    const outcomes = await sendPushToSubscriptions(
-      userSubscriptions,
-      buildPushPayload({
-        id: notification.id,
-        title: notification.title,
-        body: notification.body,
-        kind: notification.kind,
-        eventId: notification.event_id,
-      }),
-    );
-    const recorded = await recordPushOutcomes(userSubscriptions, outcomes);
-    failed += recorded.failed;
-    removed += recorded.removed;
-
-    const successes = outcomes.filter((outcome) => outcome.ok).length;
-    if (successes > 0) {
-      pushed += successes;
-      await settle(notification.id, { push_sent_at: new Date().toISOString(), push_error: null });
-    } else if (notification.push_attempts >= 5) {
-      // The claim function caps attempts; stop retrying a dead device.
-      await settle(notification.id, {
-        push_sent_at: new Date().toISOString(),
-        push_error: (outcomes[0]?.message ?? "Push failed.").slice(0, 500),
-      });
-    } else {
-      // Release the lease so the next scheduler run retries a transient error.
-      await admin
-        .from("notifications")
-        .update({
-          push_claimed_at: null,
-          push_error: (outcomes[0]?.message ?? "Push failed.").slice(0, 500),
-        })
-        .eq("id", notification.id);
-    }
-  }
-
-  const summary: PushDispatchSummary = {
+  const result: PushDispatchSummary = {
     configured: true,
     dispatched: dispatchedCount,
-    claimed: claimed.length,
-    pushed,
-    failed,
-    removed,
-    skipped,
+    claimed: summary.claimed,
+    pushed: summary.pushed,
+    failed: summary.failed,
+    removed: summary.removed,
+    skipped: summary.skipped,
+    settleErrors: summary.settleErrors,
+    leaseLost: summary.leaseLost,
+    rowErrors: summary.rowErrors,
     durationMs: Date.now() - startedAt,
   };
-  logStep("push_done", { ...summary });
-  return summary;
+  logStep("push_done", { ...result });
+  return result;
 }

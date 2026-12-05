@@ -39,6 +39,8 @@ export interface DeliveryCounts {
   pendingReminders: number | null;
   sentReminders24h: number | null;
   pendingPush: number | null;
+  pushExhausted: number | null;
+  pushNeedsReview: number | null;
   pushErrors24h: number | null;
   pushSubscriptions: number | null;
   notifications24h: number | null;

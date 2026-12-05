@@ -181,7 +181,8 @@ select tests.expect(
 reset role;
 
 update public.notifications
-set push_claimed_at = now() - interval '11 minutes'
+set push_claimed_at = now() - interval '11 minutes',
+    push_lease_until = now() - interval '1 minute'
 where user_id = 'e2222222-2222-4222-8222-222222222222'
   and push_sent_at is null;
 
@@ -194,11 +195,12 @@ reset role;
 select tests.expect(
   (select count(*) from public.notifications
    where user_id = 'e2222222-2222-4222-8222-222222222222'
-     and push_attempts = 2),
-  4, 'each retry increments the attempt count');
+     and push_attempts = 0),
+  4, 'repeated claims do not consume delivery attempts');
 
 update public.notifications
-set push_attempts = 5, push_claimed_at = null
+set push_attempts = 5, push_claimed_at = null,
+    push_lease_id = null, push_lease_until = null
 where user_id = 'e2222222-2222-4222-8222-222222222222'
   and push_sent_at is null;
 

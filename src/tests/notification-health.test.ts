@@ -19,6 +19,8 @@ function counts(staleDueReminders = 0): DeliveryCounts {
     pendingReminders: staleDueReminders,
     sentReminders24h: 0,
     pendingPush: 0,
+    pushExhausted: 0,
+    pushNeedsReview: 0,
     pushErrors24h: 0,
     pushSubscriptions: 0,
     notifications24h: 0,

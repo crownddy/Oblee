@@ -49,12 +49,20 @@ const COLUMN_PROBES = [
   ["notifications", "push_sent_at"],
   ["notifications", "push_attempts"],
   ["notifications", "push_error"],
+  ["notifications", "push_requests"],
+  ["notifications", "push_lease_until"],
+  ["notifications", "push_abandoned_at"],
+  ["notifications", "push_needs_review"],
 ] as const;
 
 const FUNCTION_NAMES = [
   "dispatch_due_notifications",
   "dispatch_my_due_notifications",
   "claim_pending_notifications",
+  "claim_pending_notifications_v2",
+  "begin_push_attempt",
+  "settle_push_notification",
+  "release_push_lease",
   "save_push_subscription",
   "delete_push_subscription",
 ] as const;
@@ -243,15 +251,24 @@ async function readCounts(admin: SupabaseClient): Promise<DeliveryCounts> {
       q.not("sent_at", "is", null).gte("sent_at", since),
     ),
     pendingPush: await countRows(admin, "notifications", (q) =>
-      q.is("push_sent_at", null).lt("push_attempts", 5),
+      q.is("push_sent_at", null).is("push_abandoned_at", null).lt("push_attempts", 5),
+    ),
+    pushExhausted: await countRows(admin, "notifications", (q) =>
+      q.is("push_sent_at", null).is("push_abandoned_at", null).gte("push_attempts", 5),
+    ),
+    pushNeedsReview: await countRows(admin, "notifications", (q) =>
+      q.eq("push_needs_review", true).is("push_sent_at", null),
     ),
     pushErrors24h: await countRows(admin, "notifications", (q) =>
-      q.not("push_error", "is", null).gte("created_at", since),
+      q
+        .not("push_error", "is", null)
+        .not("push_error", "in", "(event_unsaved,preferences_off,no_subscriptions)")
+        .gte("created_at", since),
     ),
     pushSubscriptions: await countRows(admin, "push_subscriptions", (q) => q),
     notifications24h: await countRows(admin, "notifications", (q) => q.gte("created_at", since)),
     pushed24h: await countRows(admin, "notifications", (q) =>
-      q.not("push_sent_at", "is", null).gte("push_sent_at", since),
+      q.not("push_sent_at", "is", null).is("push_error", null).gte("push_sent_at", since),
     ),
   };
 }

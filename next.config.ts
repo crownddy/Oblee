@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { buildId } from "./src/lib/build-id";
 
 // A malformed env var must not break the build; the image loader simply stays off.
 function supabaseHostname(): string | undefined {
@@ -42,6 +43,7 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "x-oblee-build", value: buildId() },
         ],
       },
     ];
