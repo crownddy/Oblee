@@ -47,10 +47,20 @@ export async function saveNotificationPreferencesAction(
   return { ok: true, message: "Notification settings saved." };
 }
 
-export async function getUnreadNotificationCountAction(): Promise<number> {
+export interface UnreadCountSnapshot {
+  count: number;
+  userId: string | null;
+}
+
+/**
+ * The badge's only source of truth. The count is read for the viewer the server
+ * resolved from the session, so a client can neither supply nor keep another
+ * member's count.
+ */
+export async function getUnreadNotificationCountAction(): Promise<UnreadCountSnapshot> {
   const viewer = await getViewer();
-  if (!viewer || !isSupabaseConfigured) return 0;
-  return countUnreadNotifications(viewer);
+  if (!viewer || !isSupabaseConfigured) return { count: 0, userId: null };
+  return { count: await countUnreadNotifications(viewer), userId: viewer.id };
 }
 
 export type ListNotificationsResult =

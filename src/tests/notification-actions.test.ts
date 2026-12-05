@@ -25,6 +25,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const unread = vi.hoisted(() => vi.fn(async () => 5));
 vi.mock("@/lib/services/notifications", () => ({ countUnreadNotifications: unread }));
 
+const session = await import("@/lib/auth/session");
 const { revalidatePath } = await import("next/cache");
 const {
   saveNotificationPreferencesAction,
@@ -110,7 +111,12 @@ describe("notification actions", () => {
     expect(client.rpc).toHaveBeenCalledWith("mark_all_notifications_read");
   });
 
-  it("returns the unread count for the signed-in viewer", async () => {
-    expect(await getUnreadNotificationCountAction()).toBe(5);
+  it("returns the unread count and the viewer it belongs to", async () => {
+    expect(await getUnreadNotificationCountAction()).toEqual({ count: 5, userId: "u1" });
+  });
+
+  it("returns a signed-out snapshot with no viewer", async () => {
+    vi.mocked(session.getViewer).mockResolvedValueOnce(null);
+    expect(await getUnreadNotificationCountAction()).toEqual({ count: 0, userId: null });
   });
 });
