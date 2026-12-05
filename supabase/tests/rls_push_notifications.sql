@@ -162,7 +162,8 @@ select push_probe.refused(
 reset role;
 
 -- The service-role claim is idempotent within its lease window.
-update public.notifications set push_sent_at = now() where push_sent_at is null;
+update public.notifications set push_sent_at = now()
+where push_sent_at is null and push_abandoned_at is null;
 
 insert into public.notifications (id, user_id, kind, title, body, dedupe_key)
 values ('b0000000-0000-4000-8000-000000000099', 'f5555555-5555-4555-8555-555555555555',
@@ -181,7 +182,13 @@ reset role;
 select tests.expect(
   (select push_attempts from public.notifications
    where id = 'b0000000-0000-4000-8000-000000000099'),
-  1, 'claiming increments the push attempt count');
+  0, 'claiming does not consume a delivery attempt');
+select tests.expect(
+  (select count(*) from public.notifications
+   where id = 'b0000000-0000-4000-8000-000000000099'
+     and push_lease_id is not null
+     and push_lease_until > now()),
+  1, 'claiming takes a lease instead of an attempt');
 
 set role anon;
 select set_config('request.jwt.claim.sub', '', false);

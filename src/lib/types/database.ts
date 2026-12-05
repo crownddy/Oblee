@@ -269,6 +269,15 @@ export interface Database {
           push_sent_at: string | null;
           push_attempts: number;
           push_error: string | null;
+          push_requests: number;
+          push_lease_id: string | null;
+          push_lease_until: string | null;
+          push_next_attempt_at: string | null;
+          push_consecutive_failures: number;
+          push_needs_review: boolean;
+          push_abandoned_at: string | null;
+          push_abandon_reason: string | null;
+          push_uncertain_at: string | null;
         };
         Insert: {
           id?: string;
@@ -285,6 +294,15 @@ export interface Database {
           push_sent_at?: string | null;
           push_attempts?: number;
           push_error?: string | null;
+          push_requests?: number;
+          push_lease_id?: string | null;
+          push_lease_until?: string | null;
+          push_next_attempt_at?: string | null;
+          push_consecutive_failures?: number;
+          push_needs_review?: boolean;
+          push_abandoned_at?: string | null;
+          push_abandon_reason?: string | null;
+          push_uncertain_at?: string | null;
         };
         Update: {
           read_at?: string | null;
@@ -292,6 +310,15 @@ export interface Database {
           push_sent_at?: string | null;
           push_attempts?: number;
           push_error?: string | null;
+          push_requests?: number;
+          push_lease_id?: string | null;
+          push_lease_until?: string | null;
+          push_next_attempt_at?: string | null;
+          push_consecutive_failures?: number;
+          push_needs_review?: boolean;
+          push_abandoned_at?: string | null;
+          push_abandon_reason?: string | null;
+          push_uncertain_at?: string | null;
         };
         Relationships: [];
       };
@@ -467,10 +494,54 @@ export interface Database {
           push_attempts: number;
         }>;
       };
-      save_push_subscription: {
-        Args: { p_endpoint: string; p_p256dh: string; p_auth: string; p_user_agent?: string | null };
-        Returns: string;
-      };
+        claim_pending_notifications_v2: {
+          Args: { p_limit?: number; p_lease_id?: string | null; p_lease_seconds?: number };
+          Returns: Array<{
+            id: string;
+            user_id: string;
+            kind: NotificationKind;
+            title: string;
+            body: string;
+            event_id: string | null;
+            created_at: string;
+            push_attempts: number;
+          }>;
+        };
+        begin_push_attempt: {
+          Args: { p_id: string; p_lease_id: string };
+          Returns: number | null;
+        };
+        settle_push_notification: {
+          Args: {
+            p_id: string;
+            p_lease_id: string;
+            p_outcome: string;
+            p_error?: string | null;
+            p_requests?: number;
+          };
+          Returns: string;
+        };
+        release_push_lease: {
+          Args: {
+            p_id: string;
+            p_lease_id: string;
+            p_error: string;
+            p_backoff_seconds?: number;
+          };
+          Returns: boolean;
+        };
+        mark_push_uncertain: {
+          Args: { p_id: string; p_lease_id: string; p_error: string };
+          Returns: boolean;
+        };
+        requeue_push_notifications: {
+          Args: { p_ids?: string[] | null; p_state?: string | null; p_limit?: number };
+          Returns: number;
+        };
+        save_push_subscription: {
+          Args: { p_endpoint: string; p_p256dh: string; p_auth: string; p_user_agent?: string | null };
+          Returns: string;
+        };
       delete_push_subscription: { Args: { p_endpoint: string }; Returns: number };
       set_notification_preferences: { Args: { payload: Json }; Returns: undefined };
       mark_notification_read: { Args: { p_notification_id: string }; Returns: undefined };
