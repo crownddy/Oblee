@@ -1,11 +1,17 @@
 "use client";
 
-import { useMemo, useState, useTransition, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useTransition, useSyncExternalStore } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Icon } from "@/components/ui/Icon";
 import { useStatusAlert } from "@/components/ui/useStatusAlert";
 import { NOTIFICATION_CATEGORIES, type NotificationCategory } from "@/lib/constants";
 import { saveNotificationPreferencesAction } from "@/lib/actions/notifications";
+import { deletePushSubscriptionAction } from "@/lib/actions/push";
+import {
+  currentPushSubscription,
+  removeCurrentPushSubscription,
+  setBrowserAlertsEnabled,
+} from "@/lib/push/browser";
 import type { NotificationPreferences } from "@/lib/types/domain";
 
 function Switch({
@@ -65,9 +71,52 @@ export function NotificationSettings({ initial }: { initial: NotificationPrefere
   const [categories, setCategories] = useState<NotificationCategory[]>(initial.categories);
   const [state, setState] = useState<{ status: string; message?: string | null }>({ status: "idle" });
   const [pending, startTransition] = useTransition();
+  const [deviceAlerts, setDeviceAlerts] = useState(false);
+  const [alertsBusy, setAlertsBusy] = useState(false);
   const { alert, dismiss } = useStatusAlert(state, { noticeTone: "success" });
 
   const disabled = !allEnabled;
+
+  // A browser subscription outlives this UI: keep an explicit way to remove it.
+  useEffect(() => {
+    let cancelled = false;
+    void currentPushSubscription()
+      .then((subscription) => {
+        if (!cancelled) setDeviceAlerts(Boolean(subscription));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const turnOffDeviceAlerts = () => {
+    setAlertsBusy(true);
+    void (async () => {
+      try {
+        const subscription = await currentPushSubscription();
+        const endpoint = subscription?.endpoint ?? null;
+        if (endpoint) {
+          const result = await deletePushSubscriptionAction(endpoint);
+          if (!result.ok) {
+            setState({ status: "error", message: result.error });
+            return;
+          }
+        }
+        await removeCurrentPushSubscription();
+        setBrowserAlertsEnabled(false);
+        setDeviceAlerts(false);
+        setState({
+          status: "notice",
+          message: "Browser alerts are off for this device. In-app notifications are unchanged.",
+        });
+      } catch {
+        setState({ status: "error", message: "Browser alerts could not be turned off on this device." });
+      } finally {
+        setAlertsBusy(false);
+      }
+    })();
+  };
 
   const toggleCategory = (value: NotificationCategory) => {
     setCategories((current) =>
@@ -122,6 +171,25 @@ export function NotificationSettings({ initial }: { initial: NotificationPrefere
             ? "Turn all notifications on to use the controls below."
             : "Existing notifications stay in your notification centre when you change these settings."}
         </p>
+
+        {deviceAlerts ? (
+          <div className="arow" style={{ borderTop: "1px dashed var(--line)", paddingBottom: 0 }}>
+            <span className="meta">
+              <b>Browser alerts</b>
+              <small>On for this device. In-app notifications are unchanged.</small>
+            </span>
+            <button
+              type="button"
+              className="btn o sm"
+              onClick={turnOffDeviceAlerts}
+              disabled={alertsBusy}
+              aria-busy={alertsBusy}
+              aria-label="Turn off browser alerts on this device"
+            >
+              {alertsBusy ? "Turning off…" : "Turn off"}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <div className="sec" style={{ marginTop: 16 }}>
