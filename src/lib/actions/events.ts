@@ -9,6 +9,7 @@ import { eventInputSchema, type EventInput } from "@/lib/validation/event";
 import { reportEventSchema } from "@/lib/validation/auth";
 import { toInstant, todayKey } from "@/lib/utils/format";
 import { eventImagePath, isOwnedEventImagePath } from "@/lib/utils/images";
+import { isEventRequestId } from "@/lib/events/request";
 import { AGE_VERIFICATION_REQUIRED, getMyAgeStatus, needsAgeVerification } from "@/lib/services/age";
 
 export type EventActionResult =
@@ -16,6 +17,26 @@ export type EventActionResult =
   | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
 
 export type SimpleActionResult = { ok: true } | { ok: false; error: string };
+
+export type EventLookupResult = { ok: true; id: string | null } | { ok: false; error: string };
+
+type ServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+/** The organiser's own event for a request id, so a retry can be resolved. */
+async function findEventByRequestId(
+  supabase: ServerClient,
+  organiserId: string,
+  requestId: string,
+): Promise<{ id: string | null; error: string | null }> {
+  const { data, error } = await supabase
+    .from("events")
+    .select("id")
+    .eq("organiser_id", organiserId)
+    .eq("request_id", requestId)
+    .maybeSingle();
+  if (error) return { id: null, error: error.message };
+  return { id: data?.id ?? null, error: null };
+}
 
 function buildPayload(input: EventInput) {
   const timezone = DEFAULT_TIMEZONE;
@@ -37,6 +58,7 @@ function buildPayload(input: EventInput) {
     tags: input.tags,
     is_free: input.isFree,
     ladies_free: input.ladiesFree,
+    request_id: input.requestId ?? null,
     tickets: input.isFree ? [] : input.tickets,
     tables: input.tables,
     contacts: input.contacts,
@@ -83,11 +105,37 @@ export async function createEventAction(input: EventInput): Promise<EventActionR
 
   if (error || !data) {
     console.error("create_event", error?.message);
+    // The row can exist even when the call reports a failure, so resolve the
+    // request id before inviting another attempt.
+    if (parsed.data.requestId) {
+      const existing = await findEventByRequestId(supabase, viewer.id, parsed.data.requestId);
+      if (existing.id) return { ok: true, id: existing.id };
+    }
     return { ok: false, error: "We could not publish your event. Try again." };
   }
 
   revalidatePath("/", "layout");
   return { ok: true, id: data as unknown as string };
+}
+
+/**
+ * Read-only check for an uncertain publish. The wizard calls this after a lost
+ * response and on reload, so the same request is never sent twice.
+ */
+export async function lookupEventByRequestIdAction(requestId: string): Promise<EventLookupResult> {
+  const viewer = await requireUser("/events/new");
+  if (!isSupabaseConfigured) return { ok: false, error: CONFIG_REQUIRED_MESSAGE };
+  if (!isEventRequestId(requestId)) {
+    return { ok: false, error: "We could not check your event. Try again." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { id, error } = await findEventByRequestId(supabase, viewer.id, requestId);
+  if (error) {
+    console.error("lookup_event_request", error);
+    return { ok: false, error: "We could not check your event. Try again." };
+  }
+  return { ok: true, id };
 }
 
 export async function updateEventAction(eventId: string, input: EventInput): Promise<EventActionResult> {

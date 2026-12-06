@@ -93,6 +93,7 @@ export interface Database {
           is_free: boolean;
           ladies_free: boolean;
           ticket_signature: string;
+          request_id: string | null;
           status: EventStatus;
           published_at: string | null;
           archived_at: string | null;
@@ -120,6 +121,7 @@ export interface Database {
           is_free?: boolean;
           ladies_free?: boolean;
           ticket_signature?: string;
+          request_id?: string | null;
           status?: EventStatus;
           published_at?: string | null;
           archived_at?: string | null;

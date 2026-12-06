@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { originFromHeaders, resolveSiteUrl } from "@/lib/site-url";
+import { sameSitePath } from "@/lib/utils/same-site";
 
 /** Public origin of the current request, used for auth email redirects. */
 export async function getOrigin(): Promise<string> {
@@ -9,25 +10,10 @@ export async function getOrigin(): Promise<string> {
   return originFromHeaders(headerList) ?? resolveSiteUrl(process.env);
 }
 
-const SAME_SITE_BASE = "https://oblee.invalid";
-
-/**
- * Keeps `next` on this site. `//host`, `/\host` and names containing a control
- * character all resolve to another origin, so the value is resolved against a
- * throwaway base and only the path, query and hash are handed back.
- */
+/** Keeps `next` on this site; see `sameSitePath` for the hostile cases. */
 export function safeNextPath(
   value: FormDataEntryValue | string | null | undefined,
   fallback = "/profile",
 ): string {
-  if (typeof value !== "string" || !value.startsWith("/")) return fallback;
-
-  let resolved: URL;
-  try {
-    resolved = new URL(value, SAME_SITE_BASE);
-  } catch {
-    return fallback;
-  }
-  if (resolved.origin !== SAME_SITE_BASE) return fallback;
-  return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  return sameSitePath(typeof value === "string" ? value : null, fallback);
 }
