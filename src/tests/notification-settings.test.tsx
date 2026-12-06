@@ -55,6 +55,19 @@ describe("NotificationSettings", () => {
     expect(screen.getByLabelText(/event day/i)).toHaveValue("08:00");
   });
 
+  it("shows no browser alerts section and leads with the in-app controls", () => {
+    const { container } = renderSettings();
+
+    expect(screen.queryByText("Browser alerts")).not.toBeInTheDocument();
+    expect(screen.queryByText(/alerts outside oblee/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/does not support notifications/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/separate permission controlled/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /browser alerts/i })).not.toBeInTheDocument();
+
+    expect(container.querySelector(".card")).toHaveTextContent("All notifications");
+    expect(screen.getByRole("button", { name: /save notification settings/i })).toBeInTheDocument();
+  });
+
   it("saves the selected categories and times", async () => {
     const user = userEvent.setup();
     renderSettings();

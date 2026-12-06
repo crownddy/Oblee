@@ -2,7 +2,6 @@
 
 import { useMemo, useState, useTransition, useSyncExternalStore } from "react";
 import { Alert } from "@/components/ui/Alert";
-import { BrowserNotificationSettings } from "@/components/notifications/BrowserNotificationSettings";
 import { Icon } from "@/components/ui/Icon";
 import { useStatusAlert } from "@/components/ui/useStatusAlert";
 import { NOTIFICATION_CATEGORIES, type NotificationCategory } from "@/lib/constants";
@@ -96,8 +95,6 @@ export function NotificationSettings({ initial }: { initial: NotificationPrefere
 
   return (
     <>
-      <BrowserNotificationSettings />
-
       <div className="card" style={{ marginTop: 0 }}>
         <div className="arow" style={{ paddingTop: 0 }}>
           <span className="meta">
