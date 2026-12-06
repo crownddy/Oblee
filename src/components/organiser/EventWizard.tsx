@@ -30,7 +30,19 @@ import {
   type EventCategory,
   type TicketMode,
 } from "@/lib/constants";
-import { createEventAction, updateEventAction } from "@/lib/actions/events";
+import { createEventAction, lookupEventByRequestIdAction, updateEventAction } from "@/lib/actions/events";
+import type { EventActionResult } from "@/lib/actions/events";
+import { clearEventDraft, readEventDraft, writeEventDraft } from "@/lib/events/draft";
+import {
+  clearEventRequest,
+  ensureEventRequest,
+  markEventRequestPending,
+  readEventRequest,
+  settleEventRequest,
+  type EventRequestRecord,
+} from "@/lib/events/request";
+import { isBrowserOnline } from "@/lib/utils/refresh";
+import { withTimeout } from "@/lib/utils/timeout";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { goBackToOrigin } from "@/lib/navigation/history";
 import { CONFIG_REQUIRED_MESSAGE, isSupabaseConfigured } from "@/lib/supabase/config";
@@ -92,6 +104,65 @@ interface Draft {
 type Step = 1 | 2 | 3 | 4 | "pv" | "tc" | "ok";
 
 const STEP_LABELS = ["Basic Info", "Media", "Details", "Review"] as const;
+
+const PUBLISH_TIMEOUT_MS = 30_000;
+const DRAFT_SAVE_DELAY_MS = 500;
+
+function sessionStore(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function isTierMap(value: unknown): value is Draft["tiers"] {
+  if (!value || typeof value !== "object") return false;
+  return TICKET_MODES.every((modeKey) => {
+    const tier = (value as Record<string, unknown>)[modeKey];
+    if (!tier || typeof tier !== "object") return false;
+    const { on, price } = tier as { on?: unknown; price?: unknown };
+    return typeof on === "boolean" && typeof price === "string";
+  });
+}
+
+function isDraftLike(value: unknown): value is Draft {
+  if (!value || typeof value !== "object") return false;
+  const draft = value as Partial<Draft>;
+  return (
+    typeof draft.title === "string" &&
+    typeof draft.category === "string" &&
+    typeof draft.visibility === "string" &&
+    typeof draft.date === "string" &&
+    typeof draft.time === "string" &&
+    typeof draft.venue === "string" &&
+    typeof draft.city === "string" &&
+    typeof draft.description === "string" &&
+    typeof draft.securityNote === "string" &&
+    typeof draft.identityNote === "string" &&
+    Array.isArray(draft.tags) &&
+    draft.tags.every((tag) => typeof tag === "string") &&
+    typeof draft.colorFrom === "string" &&
+    typeof draft.colorTo === "string" &&
+    typeof draft.paid === "boolean" &&
+    typeof draft.ladiesFree === "boolean" &&
+    isTierMap(draft.tiers) &&
+    Array.isArray(draft.tables) &&
+    draft.tables.every(
+      (table) => !!table && typeof table.seats === "string" && typeof table.quantity === "string",
+    ) &&
+    Array.isArray(draft.contacts) &&
+    draft.contacts.every(
+      (contact) =>
+        !!contact &&
+        typeof contact.kind === "string" &&
+        typeof contact.caption === "string" &&
+        typeof contact.countryCode === "string" &&
+        typeof contact.value === "string",
+    ) &&
+    typeof draft.agreeTerms === "boolean"
+  );
+}
 
 function toDraft(initial?: WizardInitial): Draft {
   if (!initial) {
@@ -206,10 +277,76 @@ export function EventWizard({
   const [uploading, setUploading] = useState(false);
   const [publishedId, setPublishedId] = useState<string | null>(eventId ?? null);
   const [pending, startTransition] = useTransition();
+  const [uncertain, setUncertain] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const requestRef = useRef<EventRequestRecord | null>(null);
+  const draftScope = mode === "create" ? "create" : `edit:${eventId ?? ""}`;
   const fileRef = useRef<HTMLInputElement | null>(null);
   const termsRef = useRef<HTMLInputElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
 
   const today = useMemo(() => todayKey(DEFAULT_TIMEZONE), []);
+
+  useEffect(() => {
+    // The .body element survives step changes, so without this the next step
+    // opens at the previous step's scroll offset and its first fields are cut off.
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [step]);
+
+  useEffect(() => {
+    if (mode !== "create") return;
+    const storage = sessionStore();
+
+    const restored = readEventDraft<Draft>(storage, draftScope, Date.now(), isDraftLike);
+    const request = readEventRequest(storage, draftScope, Date.now());
+    if (!restored && !request) return;
+
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      if (restored) setDraft({ ...restored, agreeTerms: false, tagDraft: "" });
+      if (!request) return;
+      requestRef.current = request;
+      if (!request.pending) return;
+      try {
+        // Read-only: a reload must never send create_event again.
+        const found = await lookupEventByRequestIdAction(request.id);
+        if (cancelled) return;
+        if (found.ok && found.id) {
+          clearEventRequest(storage, draftScope);
+          clearEventDraft(storage, draftScope);
+          setPublishedId(found.id);
+          setStep("ok");
+          return;
+        }
+        if (found.ok) {
+          settleEventRequest(storage, draftScope, request.id, Date.now());
+          setNotice("Your last attempt didn’t reach Oblee. Your details are still here — publish when you’re ready.");
+          return;
+        }
+        setUncertain(true);
+        setNotice("We couldn’t confirm your last attempt yet. Check the status before publishing again.");
+      } catch {
+        if (cancelled) return;
+        setUncertain(true);
+        setNotice("We couldn’t confirm your last attempt yet. Check the status before publishing again.");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, draftScope]);
+
+  useEffect(() => {
+    if (mode !== "create") return;
+    const storage = sessionStore();
+    if (!storage) return;
+    const timer = setTimeout(() => writeEventDraft(storage, draftScope, draft, Date.now()), DRAFT_SAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [draft, mode, draftScope]);
 
   useEffect(() => {
     const timer = setTimeout(() => setMapVenue(draft.venue.trim()), 800);
@@ -371,6 +508,18 @@ export function EventWizard({
       toast(error);
       return;
     }
+    if (uncertain) {
+      toast("Check whether your last attempt was posted first.");
+      return;
+    }
+
+    if (mode === "create" && !isBrowserOnline()) {
+      toast("You’re offline. Reconnect, then publish again.");
+      return;
+    }
+
+    const storage = mode === "create" ? sessionStore() : null;
+    const request = mode === "create" ? ensureEventRequest(storage, draftScope, Date.now()) : null;
 
     const payload: EventInput = {
       title: draft.title.trim(),
@@ -400,18 +549,43 @@ export function EventWizard({
         .map((table) => ({ seats: Number(table.seats), quantity: Number(table.quantity) })),
       contacts: draft.contacts.map((contact) => ({ ...contact, value: contact.value.trim() })),
       agreeTerms: true,
+      requestId: request?.id,
     };
 
+    if (request) {
+      requestRef.current = markEventRequestPending(storage, draftScope, request.id, Date.now());
+    }
+
     startTransition(async () => {
-      const result =
-        mode === "create" ? await createEventAction(payload) : await updateEventAction(eventId ?? "", payload);
+      let result: EventActionResult;
+      try {
+        result = await withTimeout(
+          mode === "create" ? createEventAction(payload) : updateEventAction(eventId ?? "", payload),
+          PUBLISH_TIMEOUT_MS,
+        );
+      } catch {
+        if (mode === "create" && request) {
+          // The database may have committed before the response was lost, so the
+          // outcome is unknown and the request must not be sent again blindly.
+          setUncertain(true);
+          toast("We couldn’t confirm whether your event was posted. Check the status before trying again.");
+        } else {
+          toast("We couldn’t save your changes. Check your connection and try again.");
+        }
+        return;
+      }
 
       if (!result.ok) {
+        if (request) settleEventRequest(storage, draftScope, request.id, Date.now());
         toast(result.error);
         return;
       }
 
       if (mode === "create") {
+        clearEventRequest(storage, draftScope);
+        clearEventDraft(storage, draftScope);
+        setUncertain(false);
+        setNotice(null);
         setPublishedId(result.id);
         setStep("ok");
         router.refresh();
@@ -421,6 +595,42 @@ export function EventWizard({
         router.refresh();
       }
     });
+  };
+
+  /** Resolves an uncertain publish without ever sending create_event again. */
+  const checkStatus = () => {
+    if (checking) return;
+    const storage = sessionStore();
+    const id = requestRef.current?.id ?? ensureEventRequest(storage, draftScope, Date.now()).id;
+    setChecking(true);
+
+    void (async () => {
+      try {
+        const found = await withTimeout(lookupEventByRequestIdAction(id), PUBLISH_TIMEOUT_MS);
+        if (found.ok && found.id) {
+          clearEventRequest(storage, draftScope);
+          clearEventDraft(storage, draftScope);
+          setUncertain(false);
+          setNotice(null);
+          setPublishedId(found.id);
+          setStep("ok");
+          router.refresh();
+          return;
+        }
+        if (found.ok) {
+          settleEventRequest(storage, draftScope, id, Date.now());
+          setUncertain(false);
+          setNotice(null);
+          toast("Your event was not posted. You can publish again.");
+          return;
+        }
+        toast(found.error);
+      } catch {
+        toast("We still can’t reach Oblee. Check your connection and try again.");
+      } finally {
+        setChecking(false);
+      }
+    })();
   };
 
   const selectedModes = TICKET_MODES.filter((modeKey) => draft.tiers[modeKey].on);
@@ -1169,10 +1379,17 @@ export function EventWizard({
       return (
         <div className="bar">
           {mode === "create" ? (
-            <button type="button" className="btn" onClick={publish} disabled={!draft.agreeTerms || pending}>
-              {pending ? <span className="spin2" /> : null}
-              {pending ? "Publishing…" : "Continue"}
-            </button>
+            uncertain ? (
+              <button type="button" className="btn" onClick={checkStatus} disabled={checking || pending}>
+                {checking ? <span className="spin2" /> : null}
+                {checking ? "Checking…" : "Check status"}
+              </button>
+            ) : (
+              <button type="button" className="btn" onClick={publish} disabled={!draft.agreeTerms || pending}>
+                {pending ? <span className="spin2" /> : null}
+                {pending ? "Publishing…" : "Continue"}
+              </button>
+            )
           ) : (
             <button type="button" className="btn" onClick={publish} disabled={pending}>
               {pending ? <span className="spin2" /> : null}
@@ -1201,7 +1418,7 @@ export function EventWizard({
   if (step === "ok") {
     return (
       <div className="page">
-        <div className="body">{body}</div>
+        <div className="body" ref={bodyRef}>{body}</div>
       </div>
     );
   }
@@ -1223,7 +1440,29 @@ export function EventWizard({
           ))}
         </div>
       ) : null}
-      <div className="body cb">
+      <div className="body cb" ref={bodyRef}>
+        {notice ? (
+          <p className="note" role="status" style={{ marginBottom: 12 }}>
+            {notice}
+          </p>
+        ) : null}
+        {uncertain ? (
+          <div className="card" role="alert" style={{ marginBottom: 12 }}>
+            <b>We couldn’t confirm your last attempt</b>
+            <p className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>
+              The connection dropped while publishing. Your event may already be posted, so check before trying again.
+            </p>
+            <button
+              type="button"
+              className="btn full"
+              onClick={checkStatus}
+              disabled={checking}
+              style={{ marginTop: 10 }}
+            >
+              {checking ? "Checking…" : "Check status"}
+            </button>
+          </div>
+        ) : null}
         {preview ? (
           <p className="note" style={{ marginBottom: 12 }}>
             Preview mode. You can build a listing here, but publishing needs Supabase. Add the environment variables, then run

@@ -83,6 +83,8 @@ export const eventInputSchema = z
     tables: z.array(eventTableSchema).max(10).default([]),
     contacts: z.array(contactSchema).min(1, "Add at least one RSVP contact.").max(4),
     agreeTerms: z.literal(true, "Please accept the Terms and Conditions."),
+    /** Client-generated id so a retried publish cannot create a second event. */
+    requestId: z.string().uuid().optional(),
   })
   .superRefine((value, ctx) => {
     if (!value.isFree && value.tickets.length === 0) {

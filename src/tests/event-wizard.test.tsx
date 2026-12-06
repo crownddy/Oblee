@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { EventWizard } from "@/components/organiser/EventWizard";
 import { UIProvider } from "@/components/ui/UIProvider";
+import { createEventAction, lookupEventByRequestIdAction } from "@/lib/actions/events";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), back: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }));
 
@@ -14,9 +15,13 @@ vi.mock("next/navigation", async (importOriginal) => ({
 vi.mock("@/lib/actions/events", () => ({
   createEventAction: vi.fn(async () => ({ ok: true, id: "11111111-1111-4111-8111-111111111111" })),
   updateEventAction: vi.fn(async () => ({ ok: true, id: "11111111-1111-4111-8111-111111111111" })),
+  lookupEventByRequestIdAction: vi.fn(async () => ({ ok: true, id: null })),
 }));
 
 vi.mock("@/lib/supabase/client", () => ({ createSupabaseBrowserClient: vi.fn() }));
+
+const EVENT_ID = "11111111-1111-4111-8111-111111111111";
+const REQUEST_ID = "33333333-3333-4333-8333-333333333333";
 
 const futureDate = () => new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
 
@@ -33,7 +38,7 @@ function next() {
 }
 
 function toast() {
-  return screen.getByRole("status").textContent ?? "";
+  return document.querySelector(".toast")?.textContent ?? "";
 }
 
 function fillBasics() {
@@ -48,12 +53,68 @@ function reachDetails() {
   next();
 }
 
+function reachReservations() {
+  renderWizard();
+  reachDetails();
+  fireEvent.change(screen.getByLabelText(/location \/ venue/i), { target: { value: "Lekki Beach, Lagos" } });
+  fireEvent.change(screen.getByLabelText(/description/i), {
+    target: { value: "Sunset sets, afro house and small chops on the roof." },
+  });
+  next();
+}
+
+function reachTerms() {
+  reachReservations();
+  fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "08012345678" } });
+  fireEvent.click(screen.getByLabelText(/i agree to the oblee/i));
+  fireEvent.click(screen.getByRole("button", { name: /review & publish/i }));
+  fireEvent.click(screen.getByRole("button", { name: /^publish$/i }));
+}
+
+function publishNow() {
+  fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+}
+
+function draftFixture() {
+  return {
+    title: "Draft Rooftop",
+    category: "party",
+    visibility: "public",
+    date: futureDate(),
+    time: "18:00",
+    venue: "Lekki Beach, Lagos",
+    city: "Lagos",
+    description: "Sunset sets, afro house and small chops on the roof.",
+    securityNote: "On-site security",
+    identityNote: "ID required",
+    tags: [],
+    tagDraft: "",
+    heroImageUrl: null,
+    colorFrom: "#6a47f5",
+    colorTo: "#ff4fa3",
+    paid: false,
+    ladiesFree: false,
+    tiers: {
+      Regular: { on: false, price: "" },
+      VIP: { on: false, price: "" },
+      VVIP: { on: false, price: "" },
+    },
+    tables: [{ seats: "4", quantity: "1" }],
+    contacts: [{ kind: "whatsapp", caption: "Chat", countryCode: "+234", value: "" }],
+    agreeTerms: true,
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  sessionStorage.clear();
+  vi.mocked(createEventAction).mockResolvedValue({ ok: true, id: EVENT_ID });
+  vi.mocked(lookupEventByRequestIdAction).mockResolvedValue({ ok: true, id: null });
 });
 
 afterEach(() => {
   cleanup();
+  Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
 });
 
 describe("event creation wizard steps", () => {
@@ -89,6 +150,13 @@ describe("event creation wizard steps", () => {
   });
 
   it("continues to the reservations step once the details are complete", () => {
+    reachReservations();
+
+    expect(screen.getByText("Table Reservations")).toBeInTheDocument();
+    expect(toast()).not.toContain("Add a venue to continue.");
+  });
+
+  it("starts the reservations step at the top of the scroll area", () => {
     renderWizard();
     reachDetails();
 
@@ -96,9 +164,126 @@ describe("event creation wizard steps", () => {
     fireEvent.change(screen.getByLabelText(/description/i), {
       target: { value: "Sunset sets, afro house and small chops on the roof." },
     });
+
+    const body = document.querySelector(".body") as HTMLDivElement;
+    Object.defineProperty(body, "scrollTop", { value: 260, writable: true, configurable: true });
+
     next();
 
     expect(screen.getByText("Table Reservations")).toBeInTheDocument();
-    expect(toast()).not.toContain("Add a venue to continue.");
+    expect(body.scrollTop).toBe(0);
+  });
+});
+
+describe("event publish recovery", () => {
+  it("does not resubmit after an uncertain publish", async () => {
+    vi.mocked(createEventAction).mockRejectedValueOnce(new Error("network down"));
+    reachTerms();
+
+    publishNow();
+
+    expect(await screen.findByText(/confirm your last attempt/i)).toBeInTheDocument();
+    expect(createEventAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /^continue$/i })).not.toBeInTheDocument();
+  });
+
+  it("checks status without creating a second event", async () => {
+    vi.mocked(createEventAction).mockRejectedValueOnce(new Error("network down"));
+    reachTerms();
+    publishNow();
+    await screen.findByText(/confirm your last attempt/i);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /check status/i })[0]!);
+
+    await waitFor(() => expect(lookupEventByRequestIdAction).toHaveBeenCalledTimes(1));
+    expect(createEventAction).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(toast()).toContain("not posted"));
+  });
+
+  it("recovers the event when the status check finds it", async () => {
+    vi.mocked(createEventAction).mockRejectedValueOnce(new Error("network down"));
+    vi.mocked(lookupEventByRequestIdAction).mockResolvedValueOnce({ ok: true, id: EVENT_ID });
+    reachTerms();
+    publishNow();
+    await screen.findByText(/confirm your last attempt/i);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /check status/i })[0]!);
+
+    expect(await screen.findByText("Event Posted Successfully!")).toBeInTheDocument();
+    expect(createEventAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses the same request id when publishing again after a definite failure", async () => {
+    vi.mocked(createEventAction).mockResolvedValueOnce({ ok: false, error: "Pick a future date." });
+    reachTerms();
+
+    publishNow();
+    await waitFor(() => expect(createEventAction).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast()).toContain("Pick a future date."));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^continue$/i })).toBeEnabled());
+    const first = vi.mocked(createEventAction).mock.calls[0]![0].requestId;
+    expect(first).toBeTruthy();
+
+    publishNow();
+    await waitFor(() => expect(createEventAction).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(createEventAction).mock.calls[1]![0].requestId).toBe(first);
+  });
+
+  it("clears the request id after a successful publish", async () => {
+    reachTerms();
+    publishNow();
+
+    expect(await screen.findByText("Event Posted Successfully!")).toBeInTheDocument();
+    expect(sessionStorage.getItem("oblee:event-request:create")).toBeNull();
+  });
+
+  it("does not publish while offline", () => {
+    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+    reachTerms();
+
+    publishNow();
+
+    expect(createEventAction).not.toHaveBeenCalled();
+    expect(toast()).toContain("offline");
+  });
+});
+
+describe("reload after an uncertain publish", () => {
+  it("checks the pending request instead of submitting again", async () => {
+    sessionStorage.setItem(
+      "oblee:event-request:create",
+      JSON.stringify({ id: REQUEST_ID, pending: true, at: Date.now() }),
+    );
+
+    renderWizard();
+
+    await waitFor(() => expect(lookupEventByRequestIdAction).toHaveBeenCalledWith(REQUEST_ID));
+    expect(createEventAction).not.toHaveBeenCalled();
+  });
+
+  it("shows the posted screen when the event already exists", async () => {
+    vi.mocked(lookupEventByRequestIdAction).mockResolvedValueOnce({ ok: true, id: EVENT_ID });
+    sessionStorage.setItem(
+      "oblee:event-request:create",
+      JSON.stringify({ id: REQUEST_ID, pending: true, at: Date.now() }),
+    );
+
+    renderWizard();
+
+    expect(await screen.findByText("Event Posted Successfully!")).toBeInTheDocument();
+    expect(createEventAction).not.toHaveBeenCalled();
+  });
+
+  it("restores the draft so the form is not lost", async () => {
+    sessionStorage.setItem(
+      "oblee:event-draft:create",
+      JSON.stringify({ at: Date.now(), draft: draftFixture() }),
+    );
+
+    renderWizard();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText(/event \/ party name/i)).toHaveValue("Draft Rooftop"),
+    );
   });
 });
