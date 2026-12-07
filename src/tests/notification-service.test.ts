@@ -2,6 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/config", () => ({ isSupabaseConfigured: true }));
 
+const resolveImages = vi.hoisted(() =>
+  vi.fn(async (values: Array<string | null | undefined>) => {
+    const map = new Map<string, string | null>();
+    for (const value of values) if (value) map.set(value, `signed:${value}`);
+    return map;
+  }),
+);
+vi.mock("@/lib/services/storage", () => ({ resolveEventImages: resolveImages }));
+
 const client = vi.hoisted(() => ({ from: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: vi.fn(async () => client),
@@ -11,6 +20,7 @@ const viewer = { id: "u1", email: "ade@oblee.test", profile: null };
 
 beforeEach(() => {
   client.from.mockReset();
+  resolveImages.mockClear();
 });
 
 describe("notification service", () => {
@@ -25,7 +35,15 @@ describe("notification service", () => {
         event_title: "Rooftop Party",
         created_at: "2027-06-19T18:00:00.000Z",
         read_at: null,
-        events: { id: "e1", status: "published", visibility: "public" },
+        events: {
+          id: "e1",
+          status: "published",
+          visibility: "public",
+          hero_image_url: "u1/party.jpg",
+          category: "party",
+          color_from: "#6a47f5",
+          color_to: "#ff4fa3",
+        },
       },
       {
         id: "n2",
@@ -60,6 +78,52 @@ describe("notification service", () => {
       eventTitle: "Rooftop Party",
     });
     expect(result[1]).toMatchObject({ id: "n2", eventHref: null, readAt: "2027-06-19T19:05:00.000Z" });
+    // Reminders do not render a cover, so their image is never signed.
+    expect(resolveImages).toHaveBeenCalledWith([null, null]);
+  });
+
+  it("resolves the cover and category for a category alert", async () => {
+    const rows = [
+      {
+        id: "n3",
+        kind: "category_match",
+        title: "New event: Afrobeats Night",
+        body: "Afrobeats Night in Abuja matches your notification interests (Music and concerts).",
+        event_id: "e9",
+        event_title: "Afrobeats Night",
+        created_at: "2027-07-01T10:00:00.000Z",
+        read_at: null,
+        events: {
+          id: "e9",
+          status: "published",
+          visibility: "public",
+          hero_image_url: "u1/afrobeats.jpg",
+          category: "music",
+          color_from: "#8b5cf6",
+          color_to: "#ec4899",
+        },
+      },
+    ];
+    const builder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn(async () => ({ data: rows, error: null })),
+    };
+    client.from.mockReturnValue(builder);
+
+    const { listNotifications } = await import("@/lib/services/notifications");
+    const [notification] = await listNotifications(viewer);
+
+    expect(resolveImages).toHaveBeenCalledWith(["u1/afrobeats.jpg"]);
+    expect(notification).toMatchObject({
+      kind: "category_match",
+      eventHref: "/events/e9",
+      eventCategory: "music",
+      eventImageUrl: "signed:u1/afrobeats.jpg",
+      eventColorFrom: "#8b5cf6",
+      eventColorTo: "#ec4899",
+    });
   });
 
   it("counts unread notifications", async () => {

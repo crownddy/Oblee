@@ -107,6 +107,14 @@ Access rules:
   event's). `dispatch_due_notifications()` (service role) and `dispatch_my_due_notifications()` (the
   signed-in member, used by `NotificationLive`) both prune reminders for unsaved, cancelled,
   archived, removed or already-started events before inserting. Keep the two in step.
+- Category alerts are already end to end: `notify_new_event()` (`0016_notifications.sql`) runs on
+  insert because `create_event()` inserts `published`; it reads `notification_category_subscriptions`
+  (written by `set_notification_preferences`), skips private events and the organiser, and dedupes on
+  `category_match:<event_id>`. `listNotifications()` signs the cover only for those rows, and
+  `NotificationList` adds the thumbnail, category chip, "Published" date and "View event".
+  `NotificationLive` chimes once per live `category_match` (`src/lib/notifications/sound.ts`) and
+  stays silent for catch-up on reopen. No push, email or scheduler involvement.
+
 - `claim_pending_notifications()` leases a notification once (10-minute lease, 5 attempts), so the
   push sender can retry transient failures without sending twice. Never send push from a page or a
   second scheduler.

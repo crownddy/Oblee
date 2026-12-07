@@ -3316,6 +3316,32 @@ html[data-splash="seen"] .spl {
   visibility: hidden;
 }
 
+.nthumb {
+  width: 54px;
+  height: 54px;
+  flex: none;
+  border-radius: 12px;
+  background-size: cover;
+  background-position: center;
+  display: grid;
+  place-items: center;
+}
+
+.nthumb img {
+  width: 20px;
+  height: auto;
+}
+
+.ncat {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .nmeta {
   min-width: 0;
   flex: 1;

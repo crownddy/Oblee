@@ -11,6 +11,7 @@ import {
 } from "@/lib/actions/notifications";
 import { savePushSubscriptionAction } from "@/lib/actions/push";
 import { pickCatchUpNotification } from "@/lib/notifications/delivery";
+import { playNotificationSound, unlockNotificationSound } from "@/lib/notifications/sound";
 import {
   browserAlertsEnabled,
   browserEnvironment,
@@ -20,6 +21,7 @@ import {
   showBrowserNotification,
 } from "@/lib/push/browser";
 import { isPushPublicConfigured } from "@/lib/push/config";
+import type { NotificationKind } from "@/lib/types/database";
 
 const SEEN_KEY = "oblee:notification-popups";
 const MAX_SEEN = 50;
@@ -30,6 +32,8 @@ export interface IncomingNotification {
   id: string;
   title: string;
   body: string;
+  kind?: NotificationKind;
+  createdAt?: string;
 }
 
 /** Pure so the "never show the same popup twice" rule is testable. */
@@ -97,7 +101,18 @@ export function NotificationLive() {
     };
   }, []);
 
-  const present = useCallback(async (row: IncomingNotification) => {
+  // Audio stays blocked until a gesture; the first tap or key press unlocks it.
+  useEffect(() => {
+    const unlock = () => unlockNotificationSound();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, []);
+
+  const present = useCallback(async (row: IncomingNotification, live = false) => {
     if (!active.current || !shouldShowPopup(seen.current, row.id)) return;
 
     // Reserve synchronously so two overlapping ticks cannot show the same
@@ -107,6 +122,10 @@ export function NotificationLive() {
     // Update the bell and the notification centre even when the popup is
     // suppressed because the tab is hidden.
     window.dispatchEvent(new CustomEvent("oblee:notification", { detail: row }));
+
+    // A chime is only for a matching event that arrives while Oblee is open.
+    // Catch-up on reopen passes live=false, so old alerts stay silent.
+    if (live && row.kind === "category_match") playNotificationSound();
 
     if (document.visibilityState === "visible") {
       if (active.current) setPopup(row);
@@ -129,7 +148,10 @@ export function NotificationLive() {
     if (!result.ok) return;
     const next = pickCatchUpNotification(result.notifications, seen.current);
     if (next) {
-      await present({ id: next.id, title: next.title, body: next.body });
+      await present(
+        { id: next.id, title: next.title, body: next.body, kind: next.kind, createdAt: next.createdAt },
+        false,
+      );
     }
   }, [present]);
 
@@ -233,9 +255,18 @@ export function NotificationLive() {
                 filter: `user_id=eq.${userId}`,
               },
               (payload) => {
-                const row = payload.new as Partial<IncomingNotification>;
+                const row = payload.new as Partial<IncomingNotification> & { created_at?: string };
                 if (!row.id || !row.title || !row.body) return;
-                void present({ id: row.id, title: row.title, body: row.body });
+                void present(
+                  {
+                    id: row.id,
+                    title: row.title,
+                    body: row.body,
+                    kind: row.kind,
+                    createdAt: row.created_at,
+                  },
+                  true,
+                );
               },
             )
             .subscribe((status) => {
