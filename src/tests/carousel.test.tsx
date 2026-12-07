@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { FeaturedCarousel } from "@/components/events/FeaturedCarousel";
 import { FEATURED_LIMIT } from "@/lib/constants";
 import { FEATURED_ELIGIBILITY_FILTERS } from "@/lib/services/events";
@@ -131,6 +131,22 @@ describe("one slide renders the carousel", () => {
     expect(screen.getByRole("region", { name: "Featured events" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Only Party, 1 of 1" })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Only Party");
+  });
+
+  it("keeps the CSS transition on manual navigation so the cards slide", () => {
+    // If a frame never runs, a component that disables the transition to jump
+    // would leave every slide stuck with transition:none.
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    render(<FeaturedCarousel events={[event("a"), event("b"), event("c")]} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Next event" }));
+
+    const slides = Array.from(document.querySelectorAll<HTMLElement>(".czs"));
+    expect(slides).toHaveLength(3);
+    expect(slides.every((slide) => slide.style.transition !== "none")).toBe(true);
+    expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Event b");
+
+    raf.mockRestore();
   });
 
   it("renders nothing when handed an empty list", () => {

@@ -11,7 +11,6 @@ import { carouselDateLabel, formatDateParts, formatTime } from "@/lib/utils/form
 export function FeaturedCarousel({ events }: { events: EventSummary[] }) {
   const router = useRouter();
   const [index, setIndex] = useState(0);
-  const [animate, setAnimate] = useState(true);
   const touchStart = useRef<number | null>(null);
   const moved = useRef(false);
   const count = events.length;
@@ -19,9 +18,7 @@ export function FeaturedCarousel({ events }: { events: EventSummary[] }) {
   const go = useCallback(
     (next: number) => {
       if (count === 0) return;
-      setAnimate(false);
       setIndex(((next % count) + count) % count);
-      requestAnimationFrame(() => setAnimate(true));
     },
     [count],
   );
@@ -108,7 +105,6 @@ export function FeaturedCarousel({ events }: { events: EventSummary[] }) {
                 zIndex: 20 - distance,
                 filter: `brightness(${1 - distance * 0.25})`,
                 pointerEvents: distance > 2 ? "none" : "auto",
-                transition: animate ? undefined : "none",
               }}
               onClick={() => onCardClick(position)}
             >
