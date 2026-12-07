@@ -11,7 +11,7 @@ import {
 } from "@/lib/actions/notifications";
 import { savePushSubscriptionAction } from "@/lib/actions/push";
 import { pickCatchUpNotification } from "@/lib/notifications/delivery";
-import { playNotificationSound, unlockNotificationSound } from "@/lib/notifications/sound";
+import { installNotificationSoundUnlock, playNotificationSound } from "@/lib/notifications/sound";
 import {
   browserAlertsEnabled,
   browserEnvironment,
@@ -101,16 +101,9 @@ export function NotificationLive() {
     };
   }, []);
 
-  // Audio stays blocked until a gesture; the first tap or key press unlocks it.
-  useEffect(() => {
-    const unlock = () => unlockNotificationSound();
-    window.addEventListener("pointerdown", unlock, { once: true });
-    window.addEventListener("keydown", unlock, { once: true });
-    return () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
-    };
-  }, []);
+  // Audio stays blocked until a real gesture. iOS only honours touchend/click,
+  // so keep listening (not once) and let each gesture recover a suspended context.
+  useEffect(() => installNotificationSoundUnlock(), []);
 
   const present = useCallback(async (row: IncomingNotification, live = false) => {
     if (!active.current || !shouldShowPopup(seen.current, row.id)) return;
@@ -124,8 +117,12 @@ export function NotificationLive() {
     window.dispatchEvent(new CustomEvent("oblee:notification", { detail: row }));
 
     // A chime is only for a matching event that arrives while Oblee is open.
-    // Catch-up on reopen passes live=false, so old alerts stay silent.
-    if (live && row.kind === "category_match") playNotificationSound();
+    // Catch-up on reopen passes live=false, so old alerts stay silent. The
+    // chime is not tied to visibility: a hidden tab still gets the sound, as
+    // before, alongside the system alert.
+    if (live && row.kind === "category_match") {
+      void playNotificationSound(row.id);
+    }
 
     if (document.visibilityState === "visible") {
       if (active.current) setPopup(row);

@@ -135,3 +135,10 @@ Gotchas:
 - The splash hides itself via `html[data-splash="seen"]`; it runs once per browser session.
 - `weekendRange` targets the upcoming Friday for Monday-Thursday.
 - Dates are constructed with `toInstant(date, time, tz)`; Africa/Lagos is a fixed UTC+1.
+
+- Notification sound (`src/lib/notifications/sound.ts`): device-local preference `oblee:notification-sound`
+  (ON unless `"off"`), toggled in `NotificationSettings`. Unlock on `touchend`/`click`/`keydown` (iOS ignores
+  `pointerdown`) and keep listening; `playNotificationSound(id)` resumes a suspended/interrupted context and
+  dedupes by id. The toggle's confirmation uses `previewNotificationSound()` called straight from the tap.
+  Mobile browsers suspend Web Audio while the page is closed or backgrounded; do not claim
+  background sound.

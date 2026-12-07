@@ -13,6 +13,12 @@ import {
   removeCurrentPushSubscription,
   setBrowserAlertsEnabled,
 } from "@/lib/push/browser";
+import {
+  notificationSoundEnabled,
+  previewNotificationSound,
+  setNotificationSoundEnabled,
+  subscribeNotificationSound,
+} from "@/lib/notifications/sound";
 import type { NotificationPreferences } from "@/lib/types/domain";
 
 function Switch({
@@ -75,6 +81,7 @@ export function NotificationSettings({ initial }: { initial: NotificationPrefere
   const [deviceAlerts, setDeviceAlerts] = useState(false);
   const [alertsBusy, setAlertsBusy] = useState(false);
   const { alert, dismiss } = useStatusAlert(state, { noticeTone: "success" });
+  const soundOn = useSyncExternalStore(subscribeNotificationSound, notificationSoundEnabled, () => true);
 
   const disabled = !allEnabled;
 
@@ -133,6 +140,33 @@ export function NotificationSettings({ initial }: { initial: NotificationPrefere
     })();
   };
 
+  // Runs inside the tap itself so the browser counts it as the user's gesture.
+  const changeSound = (next: boolean) => {
+    setNotificationSoundEnabled(next);
+    if (!next) {
+      setState({ status: "notice", message: "Notification sound is off on this device." });
+      return;
+    }
+    void previewNotificationSound().then((result) => {
+      if (result === "played") {
+        setState({
+          status: "notice",
+          message:
+            "Played a test sound. If you did not hear it, raise your volume and check that silent mode is off.",
+        });
+        return;
+      }
+      if (result === "unsupported") setNotificationSoundEnabled(false);
+      setState({
+        status: "error",
+        message:
+          result === "unsupported"
+            ? "This browser cannot play notification sounds, so the setting stays off."
+            : "Your browser blocked the test sound. Tap the switch again, check that silent mode is off and your volume is up. Sound is still on and will play when the browser allows it.",
+      });
+    });
+  };
+
   const toggleCategory = (value: NotificationCategory) => {
     setCategories((current) =>
       current.includes(value) ? current.filter((item) => item !== value) : [...current, value],
@@ -179,6 +213,14 @@ export function NotificationSettings({ initial }: { initial: NotificationPrefere
             label="Saved event notifications"
             onChange={setSavedEnabled}
           />
+        </div>
+
+        <div className="arow">
+          <span className="meta">
+            <b>Notification sound</b>
+            <small>Play a sound when a new notification arrives.</small>
+          </span>
+          <Switch checked={soundOn} label="Notification sound" onChange={changeSound} />
         </div>
 
         <p className="muted" style={{ fontSize: 11.5, margin: "10px 0 0" }}>

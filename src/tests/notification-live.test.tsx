@@ -30,10 +30,17 @@ vi.mock("@/lib/actions/notifications", () => ({
 }));
 vi.mock("@/lib/actions/push", () => ({ savePushSubscriptionAction: savePushAction }));
 
-const sound = vi.hoisted(() => ({ play: vi.fn(() => true), unlock: vi.fn() }));
+const sound = vi.hoisted(() => ({
+  play: vi.fn<(id?: string) => Promise<boolean>>(async () => true),
+  install: vi.fn(),
+  uninstall: vi.fn(),
+}));
 vi.mock("@/lib/notifications/sound", () => ({
   playNotificationSound: sound.play,
-  unlockNotificationSound: sound.unlock,
+  installNotificationSoundUnlock: (...args: unknown[]) => {
+    sound.install(...args);
+    return sound.uninstall;
+  },
 }));
 vi.mock("@/lib/supabase/config", () => ({ isSupabaseConfigured: true }));
 
@@ -103,7 +110,8 @@ beforeEach(() => {
   savePushAction.mockClear();
   supabase.auth.getSession.mockClear();
   sound.play.mockClear();
-  sound.unlock.mockClear();
+  sound.install.mockClear();
+  sound.uninstall.mockClear();
   handlers.length = 0;
   channel.on.mockClear();
   channel.on.mockImplementation(
@@ -210,6 +218,7 @@ describe("NotificationLive", () => {
 
     expect(await screen.findByText("New event: Afrobeats Night")).toBeInTheDocument();
     expect(sound.play).toHaveBeenCalledTimes(1);
+    expect(sound.play).toHaveBeenCalledWith("n9");
 
     // A duplicate delivery of the same row must stay silent.
     act(() => {
@@ -263,14 +272,60 @@ describe("NotificationLive", () => {
     expect(sound.play).not.toHaveBeenCalled();
   });
 
-  it("unlocks audio on the first interaction", async () => {
+  it("installs the gesture unlock once and removes it on unmount", async () => {
     await renderLive();
 
+    expect(sound.install).toHaveBeenCalledTimes(1);
+    cleanup();
+    expect(sound.uninstall).toHaveBeenCalledTimes(1);
+  });
+
+  it("still chimes for a category alert while the tab is hidden", async () => {
+    FakeNotification.permission = "granted";
+    setVisibility("hidden");
+    await renderLive();
+    await waitFor(() => expect(handlers.length).toBeGreaterThan(0));
+
     act(() => {
-      window.dispatchEvent(new Event("pointerdown"));
+      handlers[0]({
+        new: {
+          id: "n12",
+          title: "New event: Afrobeats Night",
+          body: "Afrobeats Night in Abuja matches your notification interests (Music and concerts).",
+          kind: "category_match",
+          created_at: new Date().toISOString(),
+        },
+      });
     });
 
-    expect(sound.unlock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(shown.some((item) => item.title.includes("Afrobeats"))).toBe(true));
+    expect(sound.play).toHaveBeenCalledWith("n12");
+  });
+
+  it("still updates the bell and shows the popup when the sound is blocked", async () => {
+    sound.play.mockResolvedValueOnce(false);
+    const listener = vi.fn();
+    window.addEventListener("oblee:notification", listener);
+    await renderLive();
+    await waitFor(() => expect(handlers.length).toBeGreaterThan(0));
+
+    act(() => {
+      handlers[0]({
+        new: {
+          id: "n13",
+          title: "New event: Blocked Night",
+          body: "Matches your notification interests.",
+          kind: "category_match",
+          created_at: new Date().toISOString(),
+        },
+      });
+    });
+
+    expect(await screen.findByText("New event: Blocked Night")).toBeInTheDocument();
+    expect(listener).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: expect.objectContaining({ id: "n13" }) }),
+    );
+    window.removeEventListener("oblee:notification", listener);
   });
 
   it("does nothing when the dispatcher returns no notifications", async () => {
