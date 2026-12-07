@@ -1877,6 +1877,7 @@ button.chip {
   content: "";
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   background: linear-gradient(transparent 50%, rgba(10, 5, 35, 0.75));
 }
 
