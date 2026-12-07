@@ -102,13 +102,23 @@ export function NotificationLive() {
   }, []);
 
   // Audio stays blocked until a gesture; the first tap or key press unlocks it.
+  // Coming back to the tab also resumes a context Safari interrupted.
   useEffect(() => {
-    const unlock = () => unlockNotificationSound();
+    const unlock = () => {
+      void unlockNotificationSound();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") unlock();
+    };
     window.addEventListener("pointerdown", unlock, { once: true });
     window.addEventListener("keydown", unlock, { once: true });
+    window.addEventListener("touchstart", unlock, { once: true, passive: true });
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
+      window.removeEventListener("touchstart", unlock);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
@@ -125,7 +135,7 @@ export function NotificationLive() {
 
     // A chime is only for a matching event that arrives while Oblee is open.
     // Catch-up on reopen passes live=false, so old alerts stay silent.
-    if (live && row.kind === "category_match") playNotificationSound();
+    if (live && row.kind === "category_match") void playNotificationSound();
 
     if (document.visibilityState === "visible") {
       if (active.current) setPopup(row);

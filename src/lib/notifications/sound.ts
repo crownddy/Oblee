@@ -1,9 +1,18 @@
 /**
- * A short two-note chime for in-app category alerts, synthesised with Web Audio
- * so there is no audio asset to load. Browsers keep audio suspended until a
- * gesture, so playback silently no-ops when the device blocks it.
+ * A short two-note chat chime for in-app category alerts, synthesised with Web
+ * Audio so there is no asset to load.
+ *
+ * Browsers start an AudioContext suspended until a gesture, and Safari can
+ * interrupt it later (calls, Siri, backgrounding). Every play resumes first and
+ * reports whether audio was actually produced.
  */
 let context: AudioContext | null = null;
+let output: GainNode | null = null;
+let primed = false;
+
+/** Master level and per-tone peak, loud enough to hear on a phone speaker. */
+export const NOTIFICATION_SOUND_GAIN = 0.9;
+export const NOTIFICATION_TONE_PEAK = 0.6;
 
 function audioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -21,11 +30,56 @@ function audioContext(): AudioContext | null {
   return context;
 }
 
+function masterOutput(ctx: AudioContext): GainNode {
+  if (output) return output;
+  const gain = ctx.createGain();
+  gain.gain.value = NOTIFICATION_SOUND_GAIN;
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -3;
+  limiter.knee.value = 6;
+  limiter.ratio.value = 8;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.18;
+  gain.connect(limiter);
+  limiter.connect(ctx.destination);
+  output = gain;
+  return gain;
+}
+
+function isRunning(ctx: AudioContext): boolean {
+  return ctx.state === "running";
+}
+
+async function resume(ctx: AudioContext): Promise<boolean> {
+  if (isRunning(ctx)) return true;
+  try {
+    await ctx.resume();
+  } catch {
+    return false;
+  }
+  return isRunning(ctx);
+}
+
+/** A silent buffer started inside the gesture unlocks older iOS builds. */
+function prime(ctx: AudioContext): void {
+  if (primed) return;
+  primed = true;
+  try {
+    const source = ctx.createBufferSource();
+    source.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // Playback still works where priming is unnecessary.
+  }
+}
+
 /** Call from a user gesture so later alerts are allowed to make a sound. */
-export function unlockNotificationSound(): void {
+export async function unlockNotificationSound(): Promise<void> {
   const ctx = audioContext();
-  if (!ctx || ctx.state === "running") return;
-  void ctx.resume().catch(() => {});
+  if (!ctx) return;
+  prime(ctx);
+  await resume(ctx);
 }
 
 function chime(
@@ -35,27 +89,41 @@ function chime(
   duration: number,
   peak: number,
 ): void {
-  const oscillator = ctx.createOscillator();
-  const gain = ctx.createGain();
-  oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(frequency, start);
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(peak, start + 0.015);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  oscillator.connect(gain);
-  gain.connect(ctx.destination);
-  oscillator.start(start);
-  oscillator.stop(start + duration + 0.02);
+  const envelope = ctx.createGain();
+  envelope.gain.setValueAtTime(0.0001, start);
+  envelope.gain.exponentialRampToValueAtTime(peak, start + 0.008);
+  envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  envelope.connect(masterOutput(ctx));
+
+  const fundamental = ctx.createOscillator();
+  fundamental.type = "triangle";
+  fundamental.frequency.setValueAtTime(frequency, start);
+  fundamental.connect(envelope);
+  fundamental.start(start);
+  fundamental.stop(start + duration + 0.02);
+
+  // A quiet octave above the fundamental adds the "chat ping" brightness that
+  // a pure sine lacks on small speakers.
+  const sparkle = ctx.createOscillator();
+  sparkle.type = "sine";
+  sparkle.frequency.setValueAtTime(frequency * 2, start);
+  const sparkleGain = ctx.createGain();
+  sparkleGain.gain.value = 0.22;
+  sparkle.connect(sparkleGain);
+  sparkleGain.connect(envelope);
+  sparkle.start(start);
+  sparkle.stop(start + duration + 0.02);
 }
 
 /** Returns false when the device blocks audio; callers ignore the result. */
-export function playNotificationSound(): boolean {
+export async function playNotificationSound(): Promise<boolean> {
   const ctx = audioContext();
-  if (!ctx || ctx.state !== "running") return false;
+  if (!ctx) return false;
+  if (!(await resume(ctx))) return false;
   try {
-    const start = ctx.currentTime + 0.01;
-    chime(ctx, 880, start, 0.16, 0.06);
-    chime(ctx, 1318.5, start + 0.12, 0.24, 0.05);
+    const start = ctx.currentTime + 0.02;
+    chime(ctx, 987.77, start, 0.16, NOTIFICATION_TONE_PEAK);
+    chime(ctx, 1318.51, start + 0.1, 0.22, NOTIFICATION_TONE_PEAK * 0.75);
     return true;
   } catch {
     return false;
