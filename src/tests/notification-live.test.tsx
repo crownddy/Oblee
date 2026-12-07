@@ -29,6 +29,12 @@ vi.mock("@/lib/actions/notifications", () => ({
   listNotificationsAction: listAction,
 }));
 vi.mock("@/lib/actions/push", () => ({ savePushSubscriptionAction: savePushAction }));
+
+const sound = vi.hoisted(() => ({ play: vi.fn(() => true), unlock: vi.fn() }));
+vi.mock("@/lib/notifications/sound", () => ({
+  playNotificationSound: sound.play,
+  unlockNotificationSound: sound.unlock,
+}));
 vi.mock("@/lib/supabase/config", () => ({ isSupabaseConfigured: true }));
 
 const channel = vi.hoisted(() => {
@@ -53,6 +59,8 @@ const supabase = vi.hoisted(() => ({
 vi.mock("@/lib/supabase/client", () => ({
   createSupabaseBrowserClient: () => supabase,
 }));
+
+const handlers: Array<(payload: { new: Record<string, unknown> }) => void> = [];
 
 let visibility: DocumentVisibilityState = "visible";
 function setVisibility(next: DocumentVisibilityState) {
@@ -94,7 +102,16 @@ beforeEach(() => {
   });
   savePushAction.mockClear();
   supabase.auth.getSession.mockClear();
+  sound.play.mockClear();
+  sound.unlock.mockClear();
+  handlers.length = 0;
   channel.on.mockClear();
+  channel.on.mockImplementation(
+    (_event: unknown, _filter: unknown, handler: (payload: { new: Record<string, unknown> }) => void) => {
+      handlers.push(handler);
+      return channel;
+    },
+  );
   channel.subscribe.mockClear();
   channel.subscribe.mockImplementation((callback: (status: string) => void) => {
     callback("SUBSCRIBED");
@@ -171,6 +188,89 @@ describe("NotificationLive", () => {
 
     await waitFor(() => expect(dispatchAction.mock.calls.length).toBeGreaterThan(1));
     expect(screen.getAllByText("Tomorrow: Rooftop Party")).toHaveLength(1);
+  });
+
+  it("chimes once for a category alert that arrives live", async () => {
+    await renderLive();
+    await waitFor(() => expect(handlers.length).toBeGreaterThan(0));
+
+    const payload = {
+      new: {
+        id: "n9",
+        title: "New event: Afrobeats Night",
+        body: "Afrobeats Night in Abuja matches your notification interests (Music and concerts).",
+        kind: "category_match",
+        created_at: new Date().toISOString(),
+      },
+    };
+
+    act(() => {
+      handlers[0](payload);
+    });
+
+    expect(await screen.findByText("New event: Afrobeats Night")).toBeInTheDocument();
+    expect(sound.play).toHaveBeenCalledTimes(1);
+
+    // A duplicate delivery of the same row must stay silent.
+    act(() => {
+      handlers[0](payload);
+    });
+    await Promise.resolve();
+    expect(sound.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not chime for a reminder that arrives live", async () => {
+    await renderLive();
+    await waitFor(() => expect(handlers.length).toBeGreaterThan(0));
+
+    act(() => {
+      handlers[0]({
+        new: {
+          id: "n10",
+          title: "Tomorrow: Rooftop Party",
+          body: "Reminder: Rooftop Party at 7:30 PM",
+          kind: "reminder_day_before",
+          created_at: new Date().toISOString(),
+        },
+      });
+    });
+
+    expect(await screen.findByText("Tomorrow: Rooftop Party")).toBeInTheDocument();
+    expect(sound.play).not.toHaveBeenCalled();
+  });
+
+  it("stays silent for a category alert that was waiting while Oblee was closed", async () => {
+    listAction.mockResolvedValue({
+      ok: true,
+      notifications: [
+        {
+          id: "n11",
+          kind: "category_match",
+          title: "New event: Afrobeats Night",
+          body: "Afrobeats Night in Abuja matches your notification interests (Music and concerts).",
+          eventId: "e9",
+          eventTitle: "Afrobeats Night",
+          eventHref: "/events/e9",
+          createdAt: new Date(Date.now() - 60_000).toISOString(),
+          readAt: null,
+        },
+      ],
+    });
+
+    await renderLive();
+
+    expect(await screen.findByText("New event: Afrobeats Night")).toBeInTheDocument();
+    expect(sound.play).not.toHaveBeenCalled();
+  });
+
+  it("unlocks audio on the first interaction", async () => {
+    await renderLive();
+
+    act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
+    });
+
+    expect(sound.unlock).toHaveBeenCalledTimes(1);
   });
 
   it("does nothing when the dispatcher returns no notifications", async () => {

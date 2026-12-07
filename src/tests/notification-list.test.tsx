@@ -44,6 +44,22 @@ const items: AppNotification[] = [
   },
 ];
 
+const categoryAlert: AppNotification = {
+  id: "n3",
+  kind: "category_match",
+  title: "New event: Afrobeats Night",
+  body: "Afrobeats Night in Abuja on Sat 03 Jul 2027 matches your notification interests (Music and concerts).",
+  eventId: "e9",
+  eventTitle: "Afrobeats Night",
+  eventHref: "/events/e9",
+  eventCategory: "music",
+  eventImageUrl: "https://img.example/afrobeats.jpg",
+  eventColorFrom: "#8b5cf6",
+  eventColorTo: "#ec4899",
+  createdAt: "2027-07-01T10:00:00.000Z",
+  readAt: null,
+};
+
 beforeEach(() => {
   markOne.mockClear();
   markAll.mockClear();
@@ -103,6 +119,36 @@ describe("NotificationList", () => {
     });
 
     expect(await screen.findByText("New event reminder")).toBeInTheDocument();
+  });
+
+  it("shows a category alert with its cover, category and View event action", () => {
+    const { container } = render(<NotificationList initial={[categoryAlert]} timezone="Africa/Lagos" />);
+
+    expect(screen.getByText("New event: Afrobeats Night")).toBeInTheDocument();
+    expect(screen.getByText("Music")).toBeInTheDocument();
+    expect(screen.getByText(/^Published /)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View event" })).toHaveAttribute("href", "/events/e9");
+
+    const thumb = container.querySelector(".nthumb");
+    expect(thumb?.getAttribute("style")).toContain("afrobeats.jpg");
+  });
+
+  it("uses the Oblee mark when a category alert has no event image", () => {
+    const { container } = render(
+      <NotificationList
+        initial={[{ ...categoryAlert, id: "n4", eventImageUrl: null }]}
+        timezone="Africa/Lagos"
+      />,
+    );
+
+    expect(container.querySelector(".nthumb img")).toHaveAttribute("src", "/brand/mark.png");
+  });
+
+  it("keeps reminder rows free of a cover", () => {
+    const { container } = render(<NotificationList initial={items} timezone="Africa/Lagos" />);
+
+    expect(container.querySelector(".nthumb")).toBeNull();
+    expect(screen.getByRole("link", { name: "Open event" })).toBeInTheDocument();
   });
 
   it("shows an empty state with a way to find events", () => {

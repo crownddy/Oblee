@@ -8,8 +8,24 @@ import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
 } from "@/lib/actions/notifications";
+import { categoryColor, categoryLabel } from "@/lib/constants";
 import { formatNotificationTime } from "@/lib/utils/format";
 import type { AppNotification } from "@/lib/types/domain";
+
+function EventThumb({ item }: { item: AppNotification }) {
+  const style = item.eventImageUrl
+    ? { backgroundImage: `url(${item.eventImageUrl})` }
+    : {
+        backgroundImage: `radial-gradient(circle at 78% 14%, rgba(255,255,255,.5), transparent 36%), linear-gradient(160deg, ${
+          item.eventColorFrom ?? "#6a47f5"
+        }, ${item.eventColorTo ?? "#ff4fa3"})`,
+      };
+  return (
+    <span className="nthumb" style={style} aria-hidden="true">
+      {item.eventImageUrl ? null : <img src="/brand/mark.png" alt="" width={20} height={24} />}
+    </span>
+  );
+}
 
 export function NotificationList({
   initial,
@@ -108,34 +124,47 @@ export function NotificationList({
       ) : null}
 
       <div className="nlist" style={{ marginTop: 10 }}>
-        {items.map((item) => (
-          <article key={item.id} className={`nrow${item.readAt ? "" : " unread"}`}>
-            <span className="ndot" aria-hidden="true" />
-            <div className="nmeta">
-              <b>{item.title}</b>
-              <p>{item.body}</p>
-              <time dateTime={item.createdAt}>{formatNotificationTime(item.createdAt, timezone)}</time>
-              <div className="nact">
-                {item.eventHref ? (
-                  <Link href={item.eventHref}>Open event</Link>
-                ) : (
-                  <span className="muted" style={{ fontSize: 12 }}>
-                    Event unavailable
+        {items.map((item) => {
+          const categoryAlert = item.kind === "category_match";
+          return (
+            <article key={item.id} className={`nrow${item.readAt ? "" : " unread"}`}>
+              <span className="ndot" aria-hidden="true" />
+              {categoryAlert ? <EventThumb item={item} /> : null}
+              <div className="nmeta">
+                <b>{item.title}</b>
+                {categoryAlert && item.eventCategory ? (
+                  <span className="ncat" style={{ background: categoryColor(item.eventCategory) }}>
+                    {categoryLabel(item.eventCategory)}
                   </span>
-                )}
-                {item.readAt ? (
-                  <span className="muted" style={{ fontSize: 12 }}>
-                    Read
-                  </span>
-                ) : (
-                  <button type="button" onClick={() => markOne(item.id)} disabled={pending}>
-                    Mark as read
-                  </button>
-                )}
+                ) : null}
+                <p>{item.body}</p>
+                <time dateTime={item.createdAt}>
+                  {categoryAlert
+                    ? `Published ${formatNotificationTime(item.createdAt, timezone)}`
+                    : formatNotificationTime(item.createdAt, timezone)}
+                </time>
+                <div className="nact">
+                  {item.eventHref ? (
+                    <Link href={item.eventHref}>{categoryAlert ? "View event" : "Open event"}</Link>
+                  ) : (
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      Event unavailable
+                    </span>
+                  )}
+                  {item.readAt ? (
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      Read
+                    </span>
+                  ) : (
+                    <button type="button" onClick={() => markOne(item.id)} disabled={pending}>
+                      Mark as read
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
     </div>
   );

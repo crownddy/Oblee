@@ -124,6 +124,11 @@ export interface AppNotification {
   eventTitle: string | null;
   /** Only set when the viewer may still open the event. */
   eventHref: string | null;
+  /** Category alerts carry the event facts the card needs. */
+  eventCategory?: EventCategory | null;
+  eventImageUrl?: string | null;
+  eventColorFrom?: string | null;
+  eventColorTo?: string | null;
   createdAt: string;
   readAt: string | null;
 }
