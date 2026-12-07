@@ -3293,14 +3293,18 @@ html[data-splash="seen"] .spl {
   display: flex;
   gap: 10px;
   padding: 12px;
-  border: 1.5px solid var(--line);
+  border: 1.5px solid #e7e3f5;
   border-radius: 16px;
-  background: var(--bg);
+  background: #fff;
+  color: #1a1230;
+  box-shadow: 0 1px 2px rgba(26, 18, 48, 0.05), 0 8px 20px rgba(26, 18, 48, 0.05);
 }
 
+/* White in every appearance mode, including dark, glass, min, vibe and xmas. */
 .nrow.unread {
-  border-color: var(--pri);
-  background: var(--bg2);
+  border-color: #6a47f5;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(106, 71, 245, 0.1), 0 10px 24px rgba(106, 71, 245, 0.1);
 }
 
 .ndot {
@@ -3308,7 +3312,7 @@ html[data-splash="seen"] .spl {
   height: 8px;
   margin-top: 5px;
   border-radius: 50%;
-  background: var(--pri);
+  background: #6a47f5;
   flex: none;
 }
 
@@ -3364,6 +3368,25 @@ html[data-splash="seen"] .spl {
   margin-top: 6px;
   color: var(--mute);
   font-size: 11px;
+}
+
+/* Fixed dark ink so the white card stays readable in every theme. */
+.nrow .nmeta b {
+  color: #1a1230;
+}
+
+.nrow .nmeta p {
+  color: #5d5678;
+}
+
+.nrow .nmeta time,
+.nrow .muted {
+  color: #746d8c;
+}
+
+.nrow .nact a,
+.nrow .nact button {
+  color: #5b3df5;
 }
 
 .nact {
