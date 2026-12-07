@@ -3,8 +3,9 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
-import { QUICK_FILTERS, TYPE_TABS, categoryColor, categoryLabel } from "@/lib/constants";
+import { DEFAULT_TIMEZONE, QUICK_FILTERS, TYPE_TABS, categoryColor, categoryLabel } from "@/lib/constants";
 import { buildDiscoverHref } from "@/lib/utils/events";
+import { todayKey } from "@/lib/utils/format";
 
 export function DiscoverFilters({
   path,
@@ -26,6 +27,7 @@ export function DiscoverFilters({
   const [query, setQuery] = useState(initialQuery);
   const [syncedQuery, setSyncedQuery] = useState(initialQuery);
   const [isPending, startTransition] = useTransition();
+  const today = todayKey(DEFAULT_TIMEZONE);
 
   if (initialQuery !== syncedQuery) {
     setSyncedQuery(initialQuery);
@@ -113,8 +115,12 @@ export function DiscoverFilters({
                 type="date"
                 aria-label="Search by date"
                 value={date}
-                min={new Date().toLocaleDateString("en-CA")}
-                onChange={(event) => replace({ date: event.target.value })}
+                min={today}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  // The native picker honours min, but typing can bypass it.
+                  replace({ date: next && next < today ? today : next });
+                }}
               />
             </label>
             {date ? (
