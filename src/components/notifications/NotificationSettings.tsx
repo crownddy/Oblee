@@ -8,6 +8,7 @@ import { NOTIFICATION_CATEGORIES, type NotificationCategory } from "@/lib/consta
 import { saveNotificationPreferencesAction } from "@/lib/actions/notifications";
 import { deletePushSubscriptionAction } from "@/lib/actions/push";
 import {
+  browserAlertsEnabled,
   currentPushSubscription,
   removeCurrentPushSubscription,
   setBrowserAlertsEnabled,
@@ -82,7 +83,7 @@ export function NotificationSettings({ initial }: { initial: NotificationPrefere
     let cancelled = false;
     void currentPushSubscription()
       .then((subscription) => {
-        if (!cancelled) setDeviceAlerts(Boolean(subscription));
+        if (!cancelled) setDeviceAlerts(Boolean(subscription) && browserAlertsEnabled());
       })
       .catch(() => {});
     return () => {
@@ -105,6 +106,20 @@ export function NotificationSettings({ initial }: { initial: NotificationPrefere
         }
         await removeCurrentPushSubscription();
         setBrowserAlertsEnabled(false);
+
+        // removeCurrentPushSubscription swallows browser errors, so verify the
+        // subscription is really gone before claiming success.
+        const remaining = await currentPushSubscription();
+        if (remaining) {
+          setDeviceAlerts(true);
+          setState({
+            status: "error",
+            message:
+              "Oblee stopped sending browser alerts, but this browser kept its subscription. Try turning it off again.",
+          });
+          return;
+        }
+
         setDeviceAlerts(false);
         setState({
           status: "notice",

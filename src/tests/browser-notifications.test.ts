@@ -110,6 +110,14 @@ describe("browser notification display", () => {
     expect(shown).toHaveLength(1);
   });
 
+  it("stays silent after the member turns browser alerts off", async () => {
+    setBrowserAlertsEnabled(false);
+
+    expect(browserAlertsEnabled()).toBe(false);
+    expect(await showBrowserNotification("Title", "Body")).toBe(false);
+    expect(shown).toHaveLength(0);
+  });
+
   it("does not show anything when permission is denied", async () => {
     FakeNotification.permission = "denied";
     expect(await showBrowserNotification("Title", "Body")).toBe(false);

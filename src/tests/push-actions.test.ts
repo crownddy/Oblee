@@ -98,6 +98,15 @@ describe("push actions", () => {
     expect(client.rpc).not.toHaveBeenCalled();
   });
 
+  it("removes only the endpoint for this device", async () => {
+    const endpoint = "https://fcm.googleapis.com/fcm/send/abc";
+
+    const result = await deletePushSubscriptionAction(endpoint);
+
+    expect(result.ok).toBe(true);
+    expect(client.rpc).toHaveBeenCalledWith("delete_push_subscription", { p_endpoint: endpoint });
+  });
+
   it("reports when a test push cannot be delivered", async () => {
     push.sendPushToUser.mockResolvedValueOnce({
       delivered: 0,

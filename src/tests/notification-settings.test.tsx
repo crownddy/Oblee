@@ -26,10 +26,12 @@ const push = vi.hoisted(() => ({
   current: vi.fn(async (): Promise<{ endpoint: string } | null> => null),
   remove: vi.fn(async () => "https://push.example/abc"),
   setEnabled: vi.fn(),
+  alertsEnabled: vi.fn(() => true),
 }));
 
 vi.mock("@/lib/actions/push", () => ({ deletePushSubscriptionAction: deletePushAction }));
 vi.mock("@/lib/push/browser", () => ({
+  browserAlertsEnabled: push.alertsEnabled,
   currentPushSubscription: push.current,
   removeCurrentPushSubscription: push.remove,
   setBrowserAlertsEnabled: push.setEnabled,
@@ -56,6 +58,8 @@ beforeEach(() => {
   push.current.mockResolvedValue(null);
   push.remove.mockClear();
   push.setEnabled.mockClear();
+  push.alertsEnabled.mockClear();
+  push.alertsEnabled.mockReturnValue(true);
 });
 
 afterEach(cleanup);
@@ -169,8 +173,23 @@ describe("NotificationSettings", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("hides the opt-out when browser alerts are already off", async () => {
+    push.current.mockResolvedValue({ endpoint: "https://push.example/abc" });
+    push.alertsEnabled.mockReturnValue(false);
+    renderSettings();
+
+    await waitFor(() => expect(push.current).toHaveBeenCalled());
+    expect(
+      screen.queryByRole("button", { name: /turn off browser alerts on this device/i }),
+    ).not.toBeInTheDocument();
+  });
+
   it("turns off browser alerts for this device without touching in-app preferences", async () => {
     push.current.mockResolvedValue({ endpoint: "https://push.example/abc" });
+    push.remove.mockImplementationOnce(async () => {
+      push.current.mockResolvedValue(null);
+      return "https://push.example/abc";
+    });
     const user = userEvent.setup();
     renderSettings();
 
@@ -187,6 +206,23 @@ describe("NotificationSettings", () => {
     expect(
       screen.queryByRole("button", { name: /turn off browser alerts on this device/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("does not claim success when the browser keeps its subscription", async () => {
+    push.current.mockResolvedValue({ endpoint: "https://push.example/abc" });
+    const user = userEvent.setup();
+    renderSettings();
+
+    await user.click(
+      await screen.findByRole("button", { name: /turn off browser alerts on this device/i }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/kept its subscription/i);
+    expect(screen.queryByText(/browser alerts are off for this device/i)).not.toBeInTheDocument();
+    expect(push.setEnabled).toHaveBeenCalledWith(false);
+    expect(
+      screen.getByRole("button", { name: /turn off browser alerts on this device/i }),
+    ).toBeInTheDocument();
   });
 
   it("keeps the device opt-out when the subscription could not be removed", async () => {
