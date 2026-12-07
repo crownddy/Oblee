@@ -30,7 +30,10 @@ vi.mock("@/lib/actions/notifications", () => ({
 }));
 vi.mock("@/lib/actions/push", () => ({ savePushSubscriptionAction: savePushAction }));
 
-const sound = vi.hoisted(() => ({ play: vi.fn(() => true), unlock: vi.fn() }));
+const sound = vi.hoisted(() => ({
+  play: vi.fn(async () => true),
+  unlock: vi.fn(async () => undefined),
+}));
 vi.mock("@/lib/notifications/sound", () => ({
   playNotificationSound: sound.play,
   unlockNotificationSound: sound.unlock,
