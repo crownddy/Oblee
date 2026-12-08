@@ -35,17 +35,6 @@ export function isEventCategory(value: string): value is EventCategory {
   return CATEGORIES.some((c) => c.value === value);
 }
 
-/** Order of the discover type tabs, preserved from the prototype. */
-export const TYPE_TABS: EventCategory[] = [
-  "concert",
-  "fashion_show",
-  "webinar",
-  "carnival",
-  "owambe",
-  "festival",
-  "trade_show",
-];
-
 export const QUICK_FILTERS = [
   { value: "", label: "All", icon: "grid", color: "#6a47f5" },
   { value: "Today", label: "Today", icon: "heart", color: "#ff4d8d" },

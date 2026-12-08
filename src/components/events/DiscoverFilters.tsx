@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
-import { DEFAULT_TIMEZONE, QUICK_FILTERS, TYPE_TABS, categoryColor, categoryLabel } from "@/lib/constants";
+import { DEFAULT_TIMEZONE, QUICK_FILTERS } from "@/lib/constants";
 import { buildDiscoverHref } from "@/lib/utils/events";
 import { todayKey } from "@/lib/utils/format";
 
@@ -12,14 +12,12 @@ export function DiscoverFilters({
   initialQuery,
   category,
   date,
-  shownTypes = TYPE_TABS,
   focusSearch = false,
 }: {
   path: string;
   initialQuery: string;
   category: string;
   date: string;
-  shownTypes?: readonly string[];
   focusSearch?: boolean;
 }) {
   const router = useRouter();
@@ -73,21 +71,6 @@ export function DiscoverFilters({
 
   return (
     <div aria-busy={isPending} style={isPending ? { opacity: 0.72, transition: "opacity .2s" } : undefined}>
-      <div className="tys" id="tys">
-        {shownTypes.map((type) => (
-          <button
-            key={type}
-            type="button"
-            style={{ "--c": categoryColor(type) } as React.CSSProperties}
-            aria-pressed={category === type}
-            onClick={() => replace({ cat: category === type ? "" : type })}
-          >
-            <i />
-            {categoryLabel(type)}
-          </button>
-        ))}
-      </div>
-
       <div id="sw">
         <div className="sb">
           <span id="si">

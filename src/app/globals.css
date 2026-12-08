@@ -2236,52 +2236,6 @@ button.chip {
   }
 }
 
-/* ---------- event type tabs ---------- */
-.tys {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 14px;
-}
-
-.tys button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--mute);
-  padding: 8px 0 6px;
-  border-bottom: 2px solid transparent;
-  white-space: nowrap;
-}
-
-.tys i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--c);
-  flex: none;
-  transition: transform 0.2s;
-}
-
-.tys button[aria-pressed="true"] {
-  color: var(--ink);
-  border-bottom-color: var(--c);
-}
-
-.tys button[aria-pressed="true"] i {
-  transform: scale(1.4);
-}
-
-:root[data-mode="min"] .tys i {
-  background: #111;
-}
-
-:root[data-mode="min"] .tys button[aria-pressed="true"] {
-  border-bottom-color: #111;
-}
-
 /* ---------- pagination & skeletons ---------- */
 .pgr {
   margin: 6px 0 4px;
