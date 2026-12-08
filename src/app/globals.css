@@ -354,6 +354,9 @@ html[data-mode="xmas"] .brand-logo {
   height: 50px;
   padding: 0 14px;
   font: inherit;
+  /* Fields are sometimes wrapped in a `.fl` label and sometimes not; without
+     this the wrapped ones inherit the label's 600 weight. */
+  font-weight: 400;
   font-size: 16px;
   background: var(--bg);
   color: var(--ink);
@@ -2382,6 +2385,12 @@ button.chip {
   width: 100%;
   max-width: 380px;
   margin: auto;
+}
+
+/* The submit button follows the last field (or alert) directly, so it owns the
+   separation instead of relying on the neighbour's bottom margin. */
+.auth-submit {
+  margin-top: 18px;
 }
 
 .err {

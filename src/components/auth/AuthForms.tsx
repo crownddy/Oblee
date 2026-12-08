@@ -50,7 +50,7 @@ export function LoginForm({ next }: { next: string }) {
           {alerts.alert.message}
         </Alert>
       ) : null}
-      <button className="btn full" type="submit" disabled={pending}>
+      <button className="btn full auth-submit" type="submit" disabled={pending}>
         {pending ? <span className="spin2" /> : null}
         {pending ? "Logging in…" : "Log in"}
       </button>
@@ -104,7 +104,7 @@ export function RegisterForm({ next }: { next: string }) {
           required
         />
       </label>
-      <p className="note" style={{ marginTop: -4 }}>
+      <p className="note">
         Oblee is for people aged 18 and over. We store your date of birth only to check your age.
       </p>
       <PasswordField
@@ -126,8 +126,10 @@ export function RegisterForm({ next }: { next: string }) {
         error={confirmError}
         inputRef={pair.confirmRef}
       />
-      <div className="fl">I want to</div>
-      <div className="two">
+      <div className="fl" id="role-label">
+        I want to
+      </div>
+      <div className="two" role="radiogroup" aria-labelledby="role-label">
         <label className={role === "attendee" ? "rad on" : "rad"}>
           <input
             type="radio"
@@ -156,7 +158,7 @@ export function RegisterForm({ next }: { next: string }) {
           {alerts.alert.message}
         </Alert>
       ) : null}
-      <button className="btn full" type="submit" disabled={pending}>
+      <button className="btn full auth-submit" type="submit" disabled={pending}>
         {pending ? <span className="spin2" /> : null}
         {pending ? "Creating account…" : "Create account"}
       </button>
@@ -188,7 +190,7 @@ export function ForgotPasswordForm() {
           {alerts.alert.message}
         </Alert>
       ) : null}
-      <button className="btn full" type="submit" disabled={pending}>
+      <button className="btn full auth-submit" type="submit" disabled={pending}>
         {pending ? <span className="spin2" /> : null}
         {pending ? "Sending…" : "Send reset link"}
       </button>
@@ -231,7 +233,7 @@ export function ResetPasswordForm() {
           {alerts.alert.message}
         </Alert>
       ) : null}
-      <button className="btn full" type="submit" disabled={pending}>
+      <button className="btn full auth-submit" type="submit" disabled={pending}>
         {pending ? <span className="spin2" /> : null}
         {pending ? "Saving…" : "Save new password"}
       </button>
@@ -262,7 +264,7 @@ export function ResendVerificationForm({ email }: { email: string }) {
           {alerts.alert.message}
         </Alert>
       ) : null}
-      <button className="btn full" type="submit" disabled={pending}>
+      <button className="btn full auth-submit" type="submit" disabled={pending}>
         {pending ? <span className="spin2" /> : <Icon name="mail" size={17} />}
         {pending ? "Sending…" : "Resend verification email"}
       </button>

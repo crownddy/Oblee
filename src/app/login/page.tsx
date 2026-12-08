@@ -52,9 +52,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             )}
             <LoginForm next={next} />
           </div>
-          <p className="note">
-            Sessions are handled by Supabase Auth. Oblee never stores your password in the app database.
-          </p>
         </AuthPanel>
       </div>
     </div>
