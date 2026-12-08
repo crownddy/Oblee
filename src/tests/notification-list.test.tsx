@@ -141,7 +141,7 @@ describe("NotificationList", () => {
       />,
     );
 
-    expect(container.querySelector(".nthumb img")).toHaveAttribute("src", "/brand/mark.png");
+    expect(container.querySelector(".nthumb img")).toHaveAttribute("src", "/brand/icons/icon-192.png");
   });
 
   it("keeps reminder rows free of a cover", () => {

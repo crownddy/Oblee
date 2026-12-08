@@ -1,7 +1,7 @@
 import { VAPID_PUBLIC_KEY, isPushPublicConfigured } from "@/lib/push/config";
 
 const ALERTS_KEY = "oblee:browser-alerts";
-const ICON = "/brand/mark.png";
+const ICON = "/brand/icons/icon-192.png";
 
 export type BrowserPermissionState = "unsupported" | "insecure" | "default" | "granted" | "denied";
 export type PushCapability = "supported" | "unsupported" | "ios-install-required" | "not-configured";

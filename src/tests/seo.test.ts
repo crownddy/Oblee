@@ -243,7 +243,7 @@ describe("structured data", () => {
 
     const organisation = organisationJsonLd(SITE) as Record<string, unknown>;
     expect(organisation["@type"]).toBe("Organization");
-    expect(organisation.logo).toBe(`${SITE}/brand/mark.png`);
+    expect(organisation.logo).toBe(`${SITE}/brand/icons/icon-512.png`);
     expect(organisation).not.toHaveProperty("address");
     expect(organisation).not.toHaveProperty("telephone");
   });
@@ -381,7 +381,7 @@ describe("production SEO outputs", () => {
     expect(absoluteUrl(site, canonicalPath("/explore"))).toBe(`${site}/explore`);
     expect(absoluteUrl(site, `/events/${detail.id}`)).toBe(`${site}/events/${detail.id}`);
     expect((websiteJsonLd(site) as { url: string }).url).toBe(`${site}/`);
-    expect((organisationJsonLd(site) as { logo: string }).logo).toBe(`${site}/brand/mark.png`);
+    expect((organisationJsonLd(site) as { logo: string }).logo).toBe(`${site}/brand/icons/icon-512.png`);
     expect((eventJsonLd(detail, site) as { url: string }).url).toBe(`${site}/events/${detail.id}`);
     expect(eventMetadata(detail).openGraph?.url).toBe(`/events/${detail.id}`);
   });

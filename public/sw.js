@@ -1,7 +1,7 @@
 /* Oblee notification service worker. No fetch handler: the app stays online-only. */
 /* global self */
 
-const ICON = "/brand/mark.png";
+const ICON = "/brand/icons/icon-192.png";
 const FALLBACK_URL = "/notifications";
 
 /**

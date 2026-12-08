@@ -182,28 +182,38 @@ describe("splash overlay", () => {
   });
 });
 
-describe("splash images", () => {
+describe("splash branding", () => {
   const source = read("src/components/layout/Splash.tsx");
 
-  it("declares intrinsic sizes so the curtain cannot shift the layout", () => {
-    const images = source.match(/<img[^>]*>/g) ?? [];
-    expect(images.length).toBeGreaterThanOrEqual(5);
-    for (const image of images) {
-      expect(image).toMatch(/width=\{\d+\}/);
-      expect(image).toMatch(/height=\{\d+\}/);
-    }
+  it("shows the shared logo lockup rather than separate wordmark and tagline art", () => {
+    expect(source).toContain('<BrandLogo variant="splash" alt="" />');
+    expect(source).not.toContain("/brand/wordmark");
+    expect(source).not.toContain("/brand/tagline");
   });
 
-  it("never downloads the intro art for a visit that skips the intro", () => {
-    const images = source.match(/<img[^>]*>/g) ?? [];
-    for (const image of images) {
-      expect(image).toContain('loading="lazy"');
-    }
+  it("labels the curtain once, so the decorative logo is not announced twice", () => {
+    expect(source).toContain('aria-label="Oblee. Find the party you love."');
+  });
+});
+
+describe("brand logo", () => {
+  const source = read("src/components/brand/BrandLogo.tsx");
+
+  it("declares intrinsic sizes so the logo cannot shift the layout", () => {
+    expect(source).toContain("width={LOGO_WIDTH}");
+    expect(source).toContain("height={LOGO_HEIGHT}");
   });
 
-  it("keeps descriptive alt text on brand marks and empty alt on decoration", () => {
-    expect(source).toContain('alt="Oblee"');
-    expect(source).toContain('alt="Find the party you love"');
-    expect(source).toMatch(/className="pin"[^>]*alt=""/);
+  it("keeps the artwork contained and undistorted", () => {
+    const css = read("src/app/globals.css");
+    expect(css).toMatch(/\.brand-logo img \{[^}]*object-fit: contain;/);
+  });
+
+  it("serves the supplied transparent PNG", () => {
+    expect(source).toContain('"/brand/oblee-logo.png"');
+  });
+
+  it("does not download the logo for a visit that skips the intro", () => {
+    expect(source).toContain('loading={priority ? "eager" : "lazy"}');
   });
 });
