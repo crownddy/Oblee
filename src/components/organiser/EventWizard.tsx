@@ -395,8 +395,8 @@ export function EventWizard({
       }
       if (draft.contacts.length === 0) return "Add at least one RSVP contact.";
       if (draft.contacts.some((contact) => !contactIsValid(contact))) return "Add a valid contact for each RSVP.";
-      if (!draft.agreeTerms) return "Please accept the Terms and Conditions.";
     }
+    if (target === "tc" && !draft.agreeTerms) return "Please accept the Terms and Conditions.";
     return null;
   };
 
@@ -407,7 +407,7 @@ export function EventWizard({
         toast(error);
         return;
       }
-      addTag();
+      if (mode === "edit") addTag();
       setStep("pv");
       return;
     }
@@ -417,7 +417,7 @@ export function EventWizard({
       toast(error);
       return;
     }
-    if (step === 3) addTag();
+    if (step === 3 && mode === "edit") addTag();
     setStep(next);
   };
 
@@ -826,39 +826,43 @@ export function EventWizard({
                 ))}
               </select>
             </label>
-            <div className="fl">Tags</div>
-            <div className="tgrow">
-              <input
-                className="in"
-                value={draft.tagDraft}
-                maxLength={24}
-                placeholder="e.g. afrobeats, rooftop"
-                aria-label="Add a tag"
-                onChange={(event) => update("tagDraft", event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    addTag();
-                  }
-                }}
-              />
-              <button type="button" className="btn sm" style={{ margin: 0, height: 50, padding: "0 20px" }} onClick={addTag}>
-                Add
-              </button>
-            </div>
-            <div className="chips">
-              {draft.tags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  className="chip"
-                  aria-label={`Remove tag ${tag}`}
-                  onClick={() => update("tags", draft.tags.filter((value) => value !== tag))}
-                >
-                  #{tag} ×
-                </button>
-              ))}
-            </div>
+            {mode === "edit" ? (
+              <>
+                <div className="fl">Tags</div>
+                <div className="tgrow">
+                  <input
+                    className="in"
+                    value={draft.tagDraft}
+                    maxLength={24}
+                    placeholder="e.g. afrobeats, rooftop"
+                    aria-label="Add a tag"
+                    onChange={(event) => update("tagDraft", event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        addTag();
+                      }
+                    }}
+                  />
+                  <button type="button" className="btn sm" style={{ margin: 0, height: 50, padding: "0 20px" }} onClick={addTag}>
+                    Add
+                  </button>
+                </div>
+                <div className="chips">
+                  {draft.tags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      className="chip"
+                      aria-label={`Remove tag ${tag}`}
+                      onClick={() => update("tags", draft.tags.filter((value) => value !== tag))}
+                    >
+                      #{tag} ×
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : null}
           </>
         );
       }
@@ -1164,24 +1168,6 @@ export function EventWizard({
           >
             + Add another RSVP
           </button>
-
-          <label className="ck">
-            <input
-              type="checkbox"
-              checked={draft.agreeTerms}
-              onChange={(event) => update("agreeTerms", event.target.checked)}
-            />
-            <span>
-              I agree to the Oblee{" "}
-              <Link href="/terms" target="_blank" className="link">
-                Terms &amp; Conditions
-              </Link>{" "}
-              and{" "}
-              <Link href="/privacy" target="_blank" className="link">
-                Privacy Policy
-              </Link>
-            </span>
-          </label>
         </>
       );
     }
