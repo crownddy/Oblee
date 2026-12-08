@@ -198,6 +198,20 @@ svg {
   height: 104px;
 }
 
+.brand-logo--auth {
+  display: flex;
+  width: min(210px, 62%);
+  height: auto;
+  margin: 0 auto 22px;
+  padding: 12px 16px;
+  border-radius: 18px;
+}
+
+.brand-logo--auth img {
+  width: 100%;
+  height: auto;
+}
+
 /* The supplied lockup is dark indigo. On dark surfaces it gets a light plate so
    the wordmark and tagline stay visible; the artwork itself is never recoloured. */
 html[data-mode="dark"] .brand-logo,
@@ -340,6 +354,9 @@ html[data-mode="xmas"] .brand-logo {
   height: 50px;
   padding: 0 14px;
   font: inherit;
+  /* Fields are sometimes wrapped in a `.fl` label and sometimes not; without
+     this the wrapped ones inherit the label's 600 weight. */
+  font-weight: 400;
   font-size: 16px;
   background: var(--bg);
   color: var(--ink);
@@ -2353,6 +2370,27 @@ button.chip {
 /* ---------- auth, profile, notices ---------- */
 .au {
   padding: 8px 22px 30px;
+}
+
+/* Log in and register: one column, centred while it fits and scrollable from
+   the top once it does not. `margin: auto` keeps the first field reachable
+   when the register form is taller than the frame. */
+.body.au.auth-screen {
+  display: flex;
+  flex-direction: column;
+  padding: 22px 22px 32px;
+}
+
+.auth-panel {
+  width: 100%;
+  max-width: 380px;
+  margin: auto;
+}
+
+/* The submit button follows the last field (or alert) directly, so it owns the
+   separation instead of relying on the neighbour's bottom margin. */
+.auth-submit {
+  margin-top: 18px;
 }
 
 .err {

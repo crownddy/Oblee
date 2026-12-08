@@ -39,6 +39,9 @@ Access rules:
   `PasswordField` all read those constants, so change the policy there and nowhere else. Client
   checks are advisory; Supabase Auth stays the authority, and `describeAuthError()` in
   `src/lib/auth/errors.ts` turns its failures into safe, actionable copy without echoing internals.
+- Auth submit buttons carry `auth-submit` (`AuthForms`): `.btn` has no vertical margin, so that class
+  is what keeps the button off the field or alert above it. `.in` forces `font-weight: 400` because
+  some fields are wrapped in a `.fl` label and would otherwise inherit its 600.
 - `Modal` (`src/components/ui/Modal.tsx`) portals its sheet into `#app`. Keep it that way: rendered
   in place it inherits the action bar's `position: relative` and gets clipped to the bar. It focuses
   `[data-autofocus]` on open, restores focus on close, traps Tab and ignores Escape when
