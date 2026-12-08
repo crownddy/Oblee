@@ -3,6 +3,7 @@ import { PRIVATE_ROBOTS } from "@/lib/seo";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ConfigNotice } from "@/components/ui/ConfigNotice";
+import { AuthPanel } from "@/components/auth/AuthPanel";
 import { RegisterForm } from "@/components/auth/AuthForms";
 import { getViewer } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -26,21 +27,25 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
   return (
     <div className="page">
       <PageHeader title="Create account" backHref="/" />
-      <div className="body au">
-        <div className="seg">
-          <Link href={loginHref}>Log in</Link>
-          <Link href="/register" className="on" aria-current="page">
-            Register
-          </Link>
-        </div>
-        <div style={{ marginTop: 18 }}>{isSupabaseConfigured ? null : (
-          <ConfigNotice
-            compact
-            title="Preview mode"
-            intro="Supabase is not connected yet, so this form cannot sign you in. Add the environment variables below to turn on real authentication."
-          />
-        )}
-        <RegisterForm next={next} /></div>
+      <div className="body au auth-screen">
+        <AuthPanel>
+          <div className="seg">
+            <Link href={loginHref}>Log in</Link>
+            <Link href="/register" className="on" aria-current="page">
+              Register
+            </Link>
+          </div>
+          <div style={{ marginTop: 18 }}>
+            {isSupabaseConfigured ? null : (
+              <ConfigNotice
+                compact
+                title="Preview mode"
+                intro="Supabase is not connected yet, so this form cannot sign you in. Add the environment variables below to turn on real authentication."
+              />
+            )}
+            <RegisterForm next={next} />
+          </div>
+        </AuthPanel>
       </div>
     </div>
   );
