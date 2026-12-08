@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { EventWizard } from "@/components/organiser/EventWizard";
+import { EventWizard, type WizardInitial } from "@/components/organiser/EventWizard";
 import { UIProvider } from "@/components/ui/UIProvider";
 import { createEventAction, lookupEventByRequestIdAction } from "@/lib/actions/events";
 
@@ -66,9 +66,9 @@ function reachReservations() {
 function reachTerms() {
   reachReservations();
   fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "08012345678" } });
-  fireEvent.click(screen.getByLabelText(/i agree to the oblee/i));
   fireEvent.click(screen.getByRole("button", { name: /review & publish/i }));
   fireEvent.click(screen.getByRole("button", { name: /^publish$/i }));
+  fireEvent.click(screen.getByLabelText(/i agree to the oblee/i));
 }
 
 function publishNow() {
@@ -102,6 +102,29 @@ function draftFixture() {
     tables: [{ seats: "4", quantity: "1" }],
     contacts: [{ kind: "whatsapp", caption: "Chat", countryCode: "+234", value: "" }],
     agreeTerms: true,
+  };
+}
+
+function editInitial(): WizardInitial {
+  return {
+    title: "Existing Rooftop",
+    category: "party",
+    visibility: "public",
+    date: futureDate(),
+    time: "18:00",
+    venue: "Lekki Beach, Lagos",
+    city: "Lagos",
+    description: "Sunset sets, afro house and small chops on the roof.",
+    securityNote: "On-site security",
+    identityNote: "ID required",
+    tags: ["afrobeats"],
+    colorFrom: "#6a47f5",
+    colorTo: "#ff4fa3",
+    heroImageUrl: null,
+    ladiesFree: false,
+    tickets: [],
+    tables: [],
+    contacts: [{ kind: "whatsapp", caption: "Chat", countryCode: "+234", value: "08012345678" }],
   };
 }
 
@@ -285,5 +308,45 @@ describe("reload after an uncertain publish", () => {
     await waitFor(() =>
       expect(screen.getByLabelText(/event \/ party name/i)).toHaveValue("Draft Rooftop"),
     );
+  });
+});
+
+describe("simplified create form", () => {
+  it("hides the tags field when creating an event", () => {
+    renderWizard();
+    reachDetails();
+
+    expect(screen.queryByLabelText("Add a tag")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tags")).not.toBeInTheDocument();
+  });
+
+  it("keeps the tags field when editing an existing event", () => {
+    render(
+      <UIProvider>
+        <EventWizard mode="edit" eventId={EVENT_ID} initial={editInitial()} />
+      </UIProvider>,
+    );
+    next();
+    next();
+
+    expect(screen.getByLabelText("Add a tag")).toBeInTheDocument();
+  });
+
+  it("does not ask for terms acceptance on the review step", () => {
+    reachReservations();
+    fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "08012345678" } });
+
+    expect(screen.queryByLabelText(/i agree to the oblee/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /review & publish/i }));
+
+    expect(screen.getByText("Review Your Event")).toBeInTheDocument();
+  });
+
+  it("submits a new event with no tags", async () => {
+    reachTerms();
+    publishNow();
+
+    await waitFor(() => expect(createEventAction).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(createEventAction).mock.calls[0]![0].tags).toEqual([]);
   });
 });
