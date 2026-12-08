@@ -164,11 +164,45 @@ svg {
   display: block;
 }
 
-.logo small {
+/* ---------- shared brand logo ---------- */
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  border-radius: 14px;
+}
+
+.brand-logo img {
   display: block;
-  font-size: 10px;
-  color: var(--mute);
-  margin-top: 2px;
+  width: auto;
+  height: 100%;
+  object-fit: contain;
+}
+
+.brand-logo--header {
+  height: 62px;
+  padding: 4px 8px;
+}
+
+.brand-logo--header img {
+  height: 54px;
+}
+
+.brand-logo--splash {
+  height: 124px;
+  padding: 10px 16px;
+}
+
+.brand-logo--splash img {
+  height: 104px;
+}
+
+/* The supplied lockup is dark indigo. On dark surfaces it gets a light plate so
+   the wordmark and tagline stay visible; the artwork itself is never recoloured. */
+html[data-mode="dark"] .brand-logo,
+html[data-mode="xmas"] .brand-logo {
+  background: #fff;
 }
 
 .av {
@@ -2083,10 +2117,11 @@ button.chip {
 
 .pin {
   position: absolute;
-  left: 140px;
-  top: 124px;
-  height: 120px;
-  width: auto;
+  left: 0;
+  right: 0;
+  top: 92px;
+  display: flex;
+  justify-content: center;
   transform-origin: 50% 100%;
   animation: spl-pop 0.8s cubic-bezier(0.3, 1.5, 0.5, 1) 1.3s both;
 }
@@ -2111,32 +2146,6 @@ button.chip {
   opacity: 0;
   z-index: 3;
   animation: spl-twinkle 1.2s cubic-bezier(0.1, 0.7, 0.3, 1) forwards;
-}
-
-.wm2 {
-  height: 70px;
-  width: auto;
-  margin-top: -4px;
-  animation: spl-wipe 0.8s cubic-bezier(0.6, 0, 0.2, 1) 1.8s both;
-}
-
-.stl {
-  height: 24px;
-  width: auto;
-  margin-top: 14px;
-  animation: spl-up 0.7s ease-out 2.3s both;
-}
-
-.spl .dk {
-  display: none;
-}
-
-:root[data-mode="dark"] .spl .dk {
-  display: block;
-}
-
-:root[data-mode="dark"] .spl .lt {
-  display: none;
 }
 
 @keyframes spl-pan {
@@ -2198,26 +2207,6 @@ button.chip {
   100% {
     opacity: 0;
     transform: scale(1.15);
-  }
-}
-
-@keyframes spl-wipe {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-@keyframes spl-up {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
 
@@ -3029,22 +3018,6 @@ button.chip {
   .toast {
     transition: none;
   }
-}
-
-/* ---------- theme-aware logo swaps ---------- */
-.wordmark-on-dark {
-  display: none;
-  margin-top: 2px;
-}
-
-html[data-mode="dark"] .wordmark-on-light,
-html[data-mode="xmas"] .wordmark-on-light {
-  display: none !important;
-}
-
-html[data-mode="dark"] .wordmark-on-dark,
-html[data-mode="xmas"] .wordmark-on-dark {
-  display: block;
 }
 
 /* Splash only plays once per browser session. */

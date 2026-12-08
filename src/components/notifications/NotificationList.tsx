@@ -22,7 +22,7 @@ function EventThumb({ item }: { item: AppNotification }) {
       };
   return (
     <span className="nthumb" style={style} aria-hidden="true">
-      {item.eventImageUrl ? null : <img src="/brand/mark.png" alt="" width={20} height={24} />}
+      {item.eventImageUrl ? null : <img src="/brand/icons/icon-192.png" alt="" width={20} height={20} />}
     </span>
   );
 }

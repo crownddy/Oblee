@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 
 const CONFETTI = ["#ff4fa3", "#ffb000", "#8b5cf6", "#22d3ee", "#ff6b4a"];
 
 /**
- * The mark animation runs once (pin, trail, wordmark, tagline) and the curtain
- * then steps aside, so the server-rendered page is reachable in ~3s rather than
- * ~4.4s. Reduced-motion visitors skip the intro entirely.
+ * The logo animation runs once (trail, pop-in) and the curtain then steps
+ * aside, so the server-rendered page is reachable in ~3s rather than ~4.4s.
+ * Reduced-motion visitors skip the intro entirely.
  */
 const HOLD_MS = 2400;
 const EXIT_MS = 700;
@@ -124,12 +125,10 @@ export function Splash() {
         </svg>
         <i className="rp" />
         <i className="rp" style={{ animationDelay: "1.75s" }} />
-        <img className="pin" src="/brand/logo-pin.png" alt="" width={198} height={240} loading="lazy" decoding="async" />
+        <div className="pin">
+          <BrandLogo variant="splash" alt="" />
+        </div>
       </div>
-      <img className="wm2 lt" src="/brand/wordmark-on-light.png" alt="Oblee" width={319} height={100} loading="lazy" decoding="async" />
-      <img className="wm2 dk" src="/brand/wordmark-on-dark.png" alt="" width={319} height={100} loading="lazy" decoding="async" />
-      <img className="stl lt" src="/brand/tagline-on-light.png" alt="Find the party you love" width={302} height={44} loading="lazy" decoding="async" />
-      <img className="stl dk" src="/brand/tagline-on-dark.png" alt="" width={302} height={44} loading="lazy" decoding="async" />
     </div>
   );
 }

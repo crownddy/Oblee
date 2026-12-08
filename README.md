@@ -333,9 +333,9 @@ The rules in `globals.css` were extended to the new tags (`.sec h1,h2,h3`, `.pc 
 `.ch h1`) so nothing renders at a browser default size.
 
 The intro curtain (`src/components/layout/Splash.tsx`) holds for `HOLD_MS` (2400 ms) and leaves over
-`EXIT_MS` (700 ms), long enough for the mark, wordmark and tagline animation to finish. Visitors who
-ask for reduced motion skip it entirely, and its artwork is `loading="lazy"`, so a session that never
-shows the curtain never downloads it.
+`EXIT_MS` (700 ms), long enough for the logo pop-in to finish. Visitors who ask for reduced motion
+skip it entirely, and the logo is `loading="lazy"` there, so a session that never shows the curtain
+never downloads it.
 
 ## Deployment
 

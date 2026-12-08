@@ -44,7 +44,6 @@ export async function generateMetadata(): Promise<Metadata> {
       type: "website",
     },
     twitter: { card: "summary_large_image" },
-    icons: { icon: "/brand/mark.png", apple: "/brand/mark.png" },
     // Search Console HTML-tag verification; absent unless the operator sets the
     // environment variable, so no token is ever committed.
     verification: searchConsoleVerification(),

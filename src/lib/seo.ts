@@ -144,7 +144,7 @@ export function organisationJsonLd(siteUrl: string): Record<string, unknown> {
     "@type": "Organization",
     name: SITE_NAME,
     url: absoluteUrl(siteUrl, "/"),
-    logo: absoluteUrl(siteUrl, "/brand/mark.png"),
+    logo: absoluteUrl(siteUrl, "/brand/icons/icon-512.png"),
     description: DEFAULT_DESCRIPTION,
   };
 }

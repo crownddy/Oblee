@@ -117,8 +117,8 @@ describe("notification service worker", () => {
     expect(harness.shown[0]?.title).toBe("Tomorrow: Rooftop Party");
     expect(harness.shown[0]?.options).toMatchObject({
       body: "Reminder: Rooftop Party at 7:30 PM",
-      icon: "/brand/mark.png",
-      badge: "/brand/mark.png",
+      icon: "/brand/icons/icon-192.png",
+      badge: "/brand/icons/icon-192.png",
       tag: "oblee-n1",
       data: { url: "/notifications" },
     });
