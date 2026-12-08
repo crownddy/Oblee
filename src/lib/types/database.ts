@@ -499,6 +499,8 @@ export interface Database {
       is_verified_adult: { Args: { p_user_id?: string }; Returns: boolean };
       can_read_event_image: { Args: { p_name: string }; Returns: boolean };
       my_age_status: { Args: Record<string, never>; Returns: Json };
+      my_name_status: { Args: Record<string, never>; Returns: Json };
+      update_my_name: { Args: { p_full_name: string }; Returns: Json };
       set_my_date_of_birth: { Args: { p_date_of_birth: string }; Returns: string };
       admin_list_users: {
         Args: Record<string, never>;

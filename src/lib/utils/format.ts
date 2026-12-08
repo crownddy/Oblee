@@ -42,6 +42,16 @@ export function formatEventDate(iso: string, timezone: string = DEFAULT_TIMEZONE
   }).format(new Date(iso));
 }
 
+/** Long calendar date, e.g. "7 January 2027". */
+export function formatLongDate(iso: string, timezone: string = DEFAULT_TIMEZONE): string {
+  return new Intl.DateTimeFormat(LOCALE, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: timezone,
+  }).format(new Date(iso));
+}
+
 export function formatEventDateShort(iso: string, timezone: string = DEFAULT_TIMEZONE): string {
   return new Intl.DateTimeFormat(LOCALE, {
     weekday: "short",

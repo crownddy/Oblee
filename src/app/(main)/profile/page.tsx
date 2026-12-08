@@ -4,11 +4,13 @@ import { SiteHeader } from "@/components/layout/SiteHeader";
 import { EventCard } from "@/components/events/EventCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
+import { NameEditor } from "@/components/profile/NameEditor";
 import { PromoteButton } from "@/components/profile/PromoteButton";
 import { requireUser } from "@/lib/auth/session";
 import { listEventsForOrganiser } from "@/lib/services/events";
 import { getMyAgeStatus, needsAgeVerification } from "@/lib/services/age";
-import { initials, pluralize } from "@/lib/utils/format";
+import { getMyNameStatus } from "@/lib/services/profile";
+import { formatLongDate, pluralize } from "@/lib/utils/format";
 import { cn } from "@/lib/utils/cn";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +35,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const canPublish = profile?.role === "organiser" || profile?.role === "admin";
   const events = canPublish && profile ? await listEventsForOrganiser(profile.id, { archived: tab === "archived" }) : [];
   const needsVerify = canPublish && needsAgeVerification(await getMyAgeStatus());
+  const nameStatus = await getMyNameStatus();
 
   return (
     <div className="page">
@@ -45,18 +48,14 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             </p>
           ) : null}
 
-          <div className="pf">
-            <span className="av2">{initials(profile?.fullName ?? viewer.email)}</span>
-            <div style={{ minWidth: 0 }}>
-              <b>{profile?.fullName || "Oblee member"}</b>
-              <small style={{ display: "block", overflowWrap: "anywhere" }}>
-                {viewer.email}
-              </small>
-              <span className="badge" style={{ marginTop: 4 }}>
-                {profile?.role ?? "attendee"}
-              </span>
-            </div>
-          </div>
+          <NameEditor
+            fullName={profile?.fullName ?? ""}
+            email={viewer.email}
+            role={profile?.role ?? "attendee"}
+            canChange={nameStatus.canChange}
+            nextChangeAt={nameStatus.nextChangeAt}
+            nextChangeLabel={nameStatus.nextChangeAt ? formatLongDate(nameStatus.nextChangeAt) : null}
+          />
 
           {profile?.role === "admin" ? (
             <Link className="btn o full" href="/admin" style={{ height: 46, marginBottom: 12 }}>

@@ -4,6 +4,8 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/validation/passw
 
 const emailField = z.string().trim().toLowerCase().min(1, "Enter your email address.").max(254, "That email is too long.").pipe(z.email("Enter a valid email address."));
 
+const nameField = z.string().trim().min(2, "Enter your full name.").max(80, "That name is too long.");
+
 export const loginSchema = z.object({
   email: emailField,
   password: z.string().min(1, "Enter your password.").max(200),
@@ -11,7 +13,7 @@ export const loginSchema = z.object({
 
 export const registerSchema = z
   .object({
-    fullName: z.string().trim().min(2, "Enter your full name.").max(80, "That name is too long."),
+    fullName: nameField,
     email: emailField,
     password: z
       .string()
@@ -39,6 +41,8 @@ export const dateOfBirthSchema = z.object({
     .refine(isIsoDate, "Enter a valid date of birth.")
     .refine((value) => isAdult(value), `You must be at least ${MINIMUM_AGE} years old to use Oblee.`),
 });
+
+export const profileNameSchema = z.object({ fullName: nameField });
 
 export const forgotPasswordSchema = z.object({ email: emailField });
 
