@@ -214,6 +214,7 @@ select tests.refused($$select public.admin_broadcast_notification('Hello', 'Body
 select tests.refused($$select public.admin_list_audit()$$, 'an anonymous visitor cannot read the audit log', 'permission denied');
 select tests.refused($$select count(*) from public.admin_audit_log$$, 'an anonymous visitor cannot select audit rows', 'permission denied');
 select tests.refused($$select count(*) from public.page_views$$, 'an anonymous visitor cannot select page views', 'permission denied');
+select tests.refused($$select public.prune_page_views_internal(120)$$, 'an anonymous visitor cannot run the scheduled delete', 'permission denied');
 
 -- Page views can be recorded by anyone, but only aggregated for administrators.
 select public.record_page_view('/explore', 'mobile', 'google.com', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
@@ -354,6 +355,25 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', 'b0000000-0000-4000-8000-000000000001', false);
 select tests.expect(public.prune_page_views(120), 1, 'pruning drops rows past the retention window');
 select tests.expect((select count(*) from public.page_views), 2, 'pruning keeps recent rows');
+
+-- Abuse bounds --------------------------------------------------------------
+-- The collector is reachable with the public anon key, so one visitor cannot
+-- fill the day and the scheduled delete cannot be called through the API.
+do $$
+begin
+  for i in 1..305 loop
+    perform public.record_page_view('/bulk/' || i, 'mobile', null, 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee');
+  end loop;
+end $$;
+select tests.expect(
+  (select count(*) from public.page_views where visitor_hash = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'),
+  300, 'one visitor cannot record more than 300 paths a day');
+select tests.expect(
+  (select count(*) from public.page_views), 302, 'the daily cap leaves the rest of the table alone');
+
+select tests.refused(
+  $$select public.prune_page_views_internal(120)$$,
+  'a member cannot run the scheduled delete', 'permission denied');
 
 -- Cleanup ---------------------------------------------------------------------
 -- Later suites assert against whole tables, so this suite removes its fixtures.

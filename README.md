@@ -87,6 +87,9 @@ publish succeeded.
 | `VAPID_PRIVATE_KEY` | browser push | Server-only VAPID key used to sign push messages |
 | `VAPID_SUBJECT` | optional | `mailto:` contact for the push service; defaults to `mailto:notifications@oblee.app` |
 | `PUSH_DISPATCH_SECRET` | notifications | Shared secret for `POST /api/notifications/dispatch` and `GET /api/notifications/diagnostics`. Set the same value in Vercel and in the GitHub repository secrets |
+| `ANALYTICS_SALT` | admin analytics | Server-only salt for the visitor hash in `/api/analytics/collect`. **Required for page-view recording:** without it the collector stores nothing, because a public salt would make the stored hashes reversible. Use a long random value per environment and never commit it |
+| `SUPABASE_DB_QUOTA_BYTES` | optional | Plan limit for the database, shown on `/admin/system`. Leave blank to display raw usage |
+| `SUPABASE_STORAGE_QUOTA_BYTES` | optional | Plan limit for Storage, shown on `/admin/system`. Leave blank to display raw usage |
 
 The service-role key is read only by `src/lib/supabase/admin.server.ts` and the modules it feeds
 (`push.server.ts`, notification diagnostics). It is never imported by a client component.
@@ -148,6 +151,28 @@ Migrations live in `supabase/migrations` and are idempotent where practical:
 * The Supabase server client (`src/lib/supabase/server.ts`) and the data services in
   `src/lib/services/*` are only imported from server components and server actions, so no
   privileged call ever runs in the browser.
+
+### Visitor analytics
+
+`PageViewTracker` posts one beacon per route change to `/api/analytics/collect`. The collector
+drops query strings and fragments, skips `/admin`, `/api` and `/_next`, honours Do Not Track, and
+writes through `record_page_view()` into `public.page_views`.
+
+* Stored: the day, the path (200 characters at most), a device class, the referrer host, and a
+  SHA-256 hash of `day | salt | client address | user agent`. No IP address, user agent, user id or
+  full referrer is stored, and there is no column that could hold one.
+* `ANALYTICS_SALT` is required. Without it the route answers 204 and writes nothing, because a
+  public salt would make the stored hashes reversible; `/admin/system` reports the missing salt.
+* Bounds: a repeat of the same (visitor, path, day) is dropped by the unique constraint, one
+  visitor can add 300 distinct paths a day, and the whole table accepts 5,000 rows a day. The caps
+  are in `record_page_view()`; raise both together if real traffic needs more room.
+* Retention: `prune_page_views(120)` keeps 120 days, and the migration schedules
+  `prune_page_views_internal(120)` daily at 03:17 UTC when pg_cron is enabled. Without pg_cron the
+  same statement has to be scheduled externally, or an administrator can run the prune from
+  `/admin/analytics`.
+* The caps bound storage, not intent: an anonymous endpoint cannot prove who sent a beacon. For
+  harder limits, put a rate limit in front of `/api/analytics/collect` (for example Vercel's
+  firewall rules); nothing in the app needs the raw address, so no such limit has to store one.
 
 ### Private events
 
@@ -343,6 +368,18 @@ The app is a standard Next.js project with no custom server. On Vercel: import t
 add the environment variables above, and deploy. `src/proxy.ts` refreshes the Supabase session
 cookie on navigation; no other runtime configuration is required. `NEXT_PUBLIC_*` values are baked
 into the build, so set them before the first deploy, not afterwards.
+
+### Deployment checklist
+
+1. Apply any pending migration in `supabase/migrations/` before deploying the code that calls it.
+2. Set every variable the release uses. For the admin dashboard that means `ANALYTICS_SALT`; the
+   collector silently records nothing without it, and `/admin/system` reports
+   `ANALYTICS_SALT is not set, so the collector stores nothing.`
+3. Generate `ANALYTICS_SALT` with a CSPRNG (`openssl rand -base64 48`) and paste it straight into
+   the hosting dashboard. Never commit it, and never reuse the value between environments.
+4. Deploy, then check `/admin/system`: the database, publishing, storage and analytics checks
+   should read `verified`, and the scheduler should read `running` once the cron job has fired.
+5. Sign in as a non-administrator and confirm `/admin` redirects, so the role guard is live.
 
 ## Known limitations
 

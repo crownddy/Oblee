@@ -3999,24 +3999,6 @@ table.tbl tr:hover td {
   overflow-wrap: anywhere;
 }
 
-.proto-banner {
-  border: 1px dashed color-mix(in srgb, var(--pri) 45%, var(--line));
-  background: color-mix(in srgb, var(--pri) 6%, var(--bg));
-  border-radius: 16px;
-  padding: 12px 14px;
-  font-size: 12px;
-  color: var(--ink);
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-}
-
-.proto-banner b {
-  display: block;
-  font-size: 12.5px;
-  margin-bottom: 2px;
-}
-
 .unavailable {
   border: 1px dashed var(--line);
   border-radius: 18px;

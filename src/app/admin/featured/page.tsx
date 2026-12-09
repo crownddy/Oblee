@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { FeatureEventForm, FeatureToggle } from "@/components/admin/AdminControls";
-import { FeaturedPrototype } from "@/components/admin/FeaturedPrototype";
 import { formatNumber } from "@/components/admin/Primitives";
 import { requireAdmin } from "@/lib/auth/session";
 import { adminListFeatured, adminListPublishedForFeature } from "@/lib/services/admin";
@@ -30,8 +29,6 @@ export default async function AdminFeaturedPage() {
           Browse events
         </Link>
       </div>
-
-      <FeaturedPrototype candidates={published} />
 
       <section className="admin-card">
         <header>

@@ -147,11 +147,12 @@ Access rules:
   change to `/api/analytics/collect`, which drops query strings, skips `/admin`, `/api` and
   `/_next`, and stores only day, path, device class, referrer host and a daily salted hash in
   `page_views` (`record_page_view()`). No IP, user agent or user id is stored, Do Not Track is
-  honoured, and `prune_page_views(120)` is the retention control. `ANALYTICS_SALT` is required:
-  without it the route stores nothing, because a public salt would make the hashes reversible.
-- The featured scheduling panel on `/admin/featured` is an interface prototype: it changes local
-  state only. Live placement is still the `featured_events` table and `set_event_featured()`.
-  Never present the prototype as saved.
+  honoured. `ANALYTICS_SALT` is required: without it the route stores nothing, because a public
+  salt would make the hashes reversible. Three bounds live in `record_page_view()`: the unique
+  constraint drops repeats of (visitor, path, day), one visitor gets 300 distinct paths a day and
+  the table gets 5,000 rows a day. Retention is `prune_page_views_internal(120)`, scheduled daily
+  at 03:17 UTC by 0024 when pg_cron exists; the admin-guarded `prune_page_views()` wraps it and
+  logs to the audit trail. Raise the caps together, never one alone.
 
 Gotchas:
 - Event statuses are only `published` / `archived` / `removed` (no draft).

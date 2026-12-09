@@ -46,8 +46,13 @@ export function referrerHost(value: unknown): string | null {
   }
 }
 
+/**
+ * Vercel overwrites `x-forwarded-for` and mirrors it in `x-vercel-forwarded-for`,
+ * which survives a CDN in front of the deployment. Both put the client first.
+ * The address only ever feeds the daily hash; it is never stored.
+ */
 export function clientIpFrom(headers: Headers): string {
-  const forwarded = headers.get("x-forwarded-for") ?? "";
+  const forwarded = headers.get("x-vercel-forwarded-for") ?? headers.get("x-forwarded-for") ?? "";
   const first = forwarded.split(",")[0]?.trim();
   return first || headers.get("x-real-ip") || "";
 }

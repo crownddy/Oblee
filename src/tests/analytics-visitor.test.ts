@@ -78,6 +78,14 @@ describe("clientIpFrom", () => {
     expect(clientIpFrom(headers)).toBe("203.0.113.5");
   });
 
+  it("prefers the platform header that survives a CDN in front", () => {
+    const headers = new Headers({
+      "x-forwarded-for": "198.51.100.9",
+      "x-vercel-forwarded-for": "203.0.113.42",
+    });
+    expect(clientIpFrom(headers)).toBe("203.0.113.42");
+  });
+
   it("falls back to the real ip header", () => {
     expect(clientIpFrom(new Headers({ "x-real-ip": "198.51.100.7" }))).toBe("198.51.100.7");
   });

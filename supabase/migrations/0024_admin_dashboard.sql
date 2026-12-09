@@ -901,10 +901,16 @@ begin
     return;
   end if;
 
-  -- Anyone can reach this function with the public anon key, so a day is capped:
-  -- a spammer can fill a day, not the table. The count is bounded by the cap
-  -- itself and served from the (day) index.
-  if (select count(*) from public.page_views where day = current_date) >= 25000 then
+  -- Anyone can reach this function with the public anon key, so two caps bound
+  -- what one client and one day can write. Duplicates of the same (visitor,
+  -- path, day) are already dropped by the unique constraint, so the caps only
+  -- count distinct rows. 5,000 rows a day with a 120-day retention keeps the
+  -- table under ~600k rows; raise both numbers together if real traffic needs it.
+  if (select count(*) from public.page_views
+       where visitor_hash = p_visitor_hash and day = current_date) >= 300 then
+    return;
+  end if;
+  if (select count(*) from public.page_views where day = current_date) >= 5000 then
     return;
   end if;
 
@@ -969,6 +975,26 @@ $$;
 revoke all on function public.admin_analytics(date, date) from public, anon;
 grant execute on function public.admin_analytics(date, date) to authenticated;
 
+-- The delete itself has no role check: the scheduled job runs without a JWT.
+-- It is not granted to any API role, so only the two callers below reach it.
+create or replace function public.prune_page_views_internal(p_keep_days integer)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_deleted integer;
+begin
+  delete from public.page_views
+  where day < current_date - greatest(coalesce(p_keep_days, 120), 7);
+  get diagnostics v_deleted = row_count;
+  return v_deleted;
+end;
+$$;
+
+revoke all on function public.prune_page_views_internal(integer) from public, anon, authenticated;
+
 create or replace function public.prune_page_views(p_keep_days integer default 120)
 returns integer
 language plpgsql
@@ -982,8 +1008,7 @@ begin
     raise exception 'Administrators only.' using errcode = '42501';
   end if;
 
-  delete from public.page_views where day < current_date - greatest(coalesce(p_keep_days, 120), 7);
-  get diagnostics v_deleted = row_count;
+  v_deleted := public.prune_page_views_internal(p_keep_days);
   perform public.log_admin_action('analytics.prune', 'page_views', null, jsonb_build_object('deleted', v_deleted), 'ok');
   return v_deleted;
 end;
@@ -991,6 +1016,36 @@ $$;
 
 revoke all on function public.prune_page_views(integer) from public, anon;
 grant execute on function public.prune_page_views(integer) to authenticated;
+
+-- Retention is only a bound if something runs it. Supabase projects usually
+-- have pg_cron enabled for the notification dispatcher; schedule the prune
+-- there so the collector cannot grow the table unattended.
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron')
+     and to_regclass('cron.job') is not null then
+    begin
+      perform cron.unschedule(jobid)
+      from cron.job
+      where jobname = 'oblee-prune-page-views';
+    exception when others then
+      null;
+    end;
+
+    begin
+      perform cron.schedule(
+        'oblee-prune-page-views',
+        '17 3 * * *',
+        'select public.prune_page_views_internal(120);'
+      );
+      raise notice 'Scheduled oblee-prune-page-views daily at 03:17 UTC.';
+    exception when others then
+      raise notice 'pg_cron scheduling skipped: %', sqlerrm;
+    end;
+  else
+    raise notice 'pg_cron is not enabled; schedule select public.prune_page_views_internal(120) externally.';
+  end if;
+end $$;
 
 -- 9. Database and storage reporting -----------------------------------------
 
