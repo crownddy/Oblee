@@ -141,6 +141,11 @@ Access rules:
   Each returns `null` when its RPC is missing, and the page renders `Unavailable` — never a zero
   that looks like real data. Health checks are independent and report `unverified`, not healthy,
   when they cannot be read.
+- Sign-in lands administrators on `/admin`. `loginAction` and the auth callback ask the database
+  (`is_admin()` via `isAdminSession()`) once the session exists, so the destination uses the same
+  authority as the admin RPCs; `resolveLoginDestination()` (`src/lib/auth/landing.ts`) keeps an
+  explicit `next` in front of that. `AdminNav` starts with a `Visit app` link to `/` that leaves the
+  session alone, and `/profile` still carries the "Admin dashboard" link back.
 - The dashboard shell is `.admin` inside the phone frame: `.app:has(.admin)` widens the frame on
   desktop and `AdminNav` is the only navigation. Do not add a second nav or a second theme.
 - Visitor analytics are first-party. `PageViewTracker` in `AppShell` posts one beacon per route

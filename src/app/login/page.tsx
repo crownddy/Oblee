@@ -6,8 +6,9 @@ import { ConfigNotice } from "@/components/ui/ConfigNotice";
 import { PageNotice } from "@/components/ui/PageNotice";
 import { LoginForm } from "@/components/auth/AuthForms";
 import { getViewer } from "@/lib/auth/session";
+import { landingPathFor } from "@/lib/auth/landing";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { safeNextPath } from "@/lib/utils/request";
+import { optionalNextPath } from "@/lib/utils/request";
 import { firstParam, type SearchParamsRecord } from "@/lib/utils/searchParams";
 
 export const dynamic = "force-dynamic";
@@ -18,11 +19,11 @@ export const metadata = {
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<SearchParamsRecord> }) {
   const params = await searchParams;
-  const next = safeNextPath(firstParam(params.next));
+  const requested = optionalNextPath(firstParam(params.next));
   const viewer = await getViewer();
-  if (viewer) redirect(next);
+  if (viewer) redirect(requested ?? landingPathFor(viewer.profile?.role === "admin"));
 
-  const registerHref = next === "/profile" ? "/register" : `/register?next=${encodeURIComponent(next)}`;
+  const registerHref = requested ? `/register?next=${encodeURIComponent(requested)}` : "/register";
 
   return (
     <div className="page">
@@ -48,7 +49,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             intro="Supabase is not connected yet, so this form cannot sign you in. Add the environment variables below to turn on real authentication."
           />
         )}
-        <LoginForm next={next} />
+        <LoginForm next={requested ?? ""} />
         </div>
         <p className="note">
           Sessions are handled by Supabase Auth. Oblee never stores your password in the app database.

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Icon } from "@/components/ui/Icon";
 
 export const ADMIN_NAV = [
   { href: "/admin", label: "Overview" },
@@ -21,6 +22,10 @@ export function AdminNav() {
 
   return (
     <nav className="admin-nav" aria-label="Administration sections">
+      <Link href="/" className="admin-visit">
+        <Icon name="home" size={15} />
+        Visit app
+      </Link>
       {ADMIN_NAV.map((item) => {
         const active =
           item.href === "/admin" ? pathname === "/admin" : pathname === item.href || pathname.startsWith(`${item.href}/`);

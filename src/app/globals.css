@@ -3481,6 +3481,25 @@ html[data-splash="seen"] .spl {
   border-color: color-mix(in srgb, var(--pri) 40%, var(--line));
 }
 
+/* Leaves the dashboard for the member-facing app. The session is untouched. */
+.admin-nav a.admin-visit {
+  color: var(--ink);
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--pri) 40%, var(--line));
+  background: color-mix(in srgb, var(--pri) 7%, var(--bg));
+}
+
+.admin-nav a.admin-visit:hover {
+  color: var(--pri);
+  border-color: var(--pri);
+}
+
+@media (min-width: 900px) {
+  .admin-nav a.admin-visit {
+    margin-bottom: 8px;
+  }
+}
+
 .admin-nav a[aria-current="page"] {
   background: linear-gradient(120deg, var(--pri), var(--pri2));
   border-color: transparent;
