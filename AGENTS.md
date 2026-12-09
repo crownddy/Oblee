@@ -130,6 +130,29 @@ Access rules:
   job is active and its latest `cron.job_run_details` run succeeded recently; otherwise it is
   `disabled`, `never_run`, `failing`, `stalled`, `not_scheduled` or `unknown`.
 
+- The master-admin dashboard lives under `/admin` behind `requireAdmin()`, but the authority is
+  `0024_admin_dashboard.sql`: `is_master_admin()` recognises one verified email, and every
+  `admin_*` RPC, `set_user_suspended()`, `restore_event()` and `admin_broadcast_notification()`
+  is `security definer` with an `is_admin()` guard that also refuses self-demotion, suspending
+  yourself and touching the master account. Never filter authority in the browser; a page may
+  hide a control, the database must still refuse the call.
+- Admin pages read through `src/lib/services/admin.ts` (directory), `admin-metrics.ts` (overview,
+  series, breakdowns, analytics) and `admin-system.ts` (storage, notifications, audit, health).
+  Each returns `null` when its RPC is missing, and the page renders `Unavailable` — never a zero
+  that looks like real data. Health checks are independent and report `unverified`, not healthy,
+  when they cannot be read.
+- The dashboard shell is `.admin` inside the phone frame: `.app:has(.admin)` widens the frame on
+  desktop and `AdminNav` is the only navigation. Do not add a second nav or a second theme.
+- Visitor analytics are first-party. `PageViewTracker` in `AppShell` posts one beacon per route
+  change to `/api/analytics/collect`, which drops query strings, skips `/admin`, `/api` and
+  `/_next`, and stores only day, path, device class, referrer host and a daily salted hash in
+  `page_views` (`record_page_view()`). No IP, user agent or user id is stored, Do Not Track is
+  honoured, and `prune_page_views(120)` is the retention control. `ANALYTICS_SALT` is required:
+  without it the route stores nothing, because a public salt would make the hashes reversible.
+- The featured scheduling panel on `/admin/featured` is an interface prototype: it changes local
+  state only. Live placement is still the `featured_events` table and `set_event_featured()`.
+  Never present the prototype as saved.
+
 Gotchas:
 - Event statuses are only `published` / `archived` / `removed` (no draft).
 - The splash hides itself via `html[data-splash="seen"]`; it runs once per browser session.
