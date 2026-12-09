@@ -264,3 +264,7 @@ select tests.refused(
   'an anonymous status read', 'permission denied');
 
 reset role;
+
+-- Fixtures out: the suites share one database, and a published event left
+-- behind breaks the discovery counts in rls_private_events.
+delete from public.events where id = 'a1a1a1a1-0000-4000-8000-000000000001';
