@@ -5,7 +5,7 @@ import { EventCard } from "@/components/events/EventCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { PromoteButton } from "@/components/profile/PromoteButton";
-import { requireUser } from "@/lib/auth/session";
+import { getAdminStatus, requireUser } from "@/lib/auth/session";
 import { listEventsForOrganiser } from "@/lib/services/events";
 import { getMyAgeStatus, needsAgeVerification } from "@/lib/services/age";
 import { initials, pluralize } from "@/lib/utils/format";
@@ -30,6 +30,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
 
   const viewer = await requireUser("/profile");
   const profile = viewer.profile;
+  const isAdmin = await getAdminStatus();
   const canPublish = profile?.role === "organiser" || profile?.role === "admin";
   const events = canPublish && profile ? await listEventsForOrganiser(profile.id, { archived: tab === "archived" }) : [];
   const needsVerify = canPublish && needsAgeVerification(await getMyAgeStatus());
@@ -58,7 +59,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
             </div>
           </div>
 
-          {profile?.role === "admin" ? (
+          {isAdmin ? (
             <Link className="btn o full" href="/admin" style={{ height: 46, marginBottom: 12 }}>
               <Icon name="shield" size={17} /> Admin dashboard
             </Link>

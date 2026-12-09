@@ -130,7 +130,8 @@ Migrations live in `supabase/migrations` and are idempotent where practical:
 * Administrators land on `/admin` after signing in. The destination and the `requireAdmin()` guard
   both come from `is_admin()` (master administrator or the admin role), and an explicit `next` still
   wins, so shared links return to the page that asked. `Visit app` in the admin navigation opens the
-  member app without touching the session.
+  member app without touching the session, and the profile screen's "Admin dashboard" button comes
+  from the same check.
 * Featured placement, report triage and role changes are admin-only database operations. The UI
   hides the controls, and RLS/policies reject the write even if a client sends it.
 * Event covers live in a private bucket. `events.hero_image_url` stores either an https artwork

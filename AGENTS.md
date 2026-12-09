@@ -146,8 +146,8 @@ Access rules:
   `getAdminStatus()`), so the destination and the guard use the same authority as the admin RPCs and
   cannot disagree; a failed call answers false. `resolveLoginDestination()`
   (`src/lib/auth/landing.ts`) keeps an explicit `next` in front of that. `AdminNav` starts with a
-  `Visit app` link to `/` that leaves the session alone, and `/profile` still carries the "Admin
-  dashboard" link back.
+  `Visit app` link to `/` that leaves the session alone, and `/profile` shows its "Admin dashboard"
+  button from the same `getAdminStatus()` answer, never from `profiles.role`.
 - The dashboard shell is `.admin` inside the phone frame: `.app:has(.admin)` widens the frame on
   desktop and `AdminNav` is the only navigation. Do not add a second nav or a second theme.
 - Visitor analytics are first-party. `PageViewTracker` in `AppShell` posts one beacon per route

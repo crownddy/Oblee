@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
     | null,
 }));
 
+const config = vi.hoisted(() => ({ configured: true }));
+
 const auth = vi.hoisted(() => ({
   isAdmin: false,
   signInError: null as { message: string } | null,
@@ -24,7 +26,11 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-vi.mock("@/lib/supabase/config", () => ({ isSupabaseConfigured: true }));
+vi.mock("@/lib/supabase/config", () => ({
+  get isSupabaseConfigured() {
+    return config.configured;
+  },
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => {
@@ -77,6 +83,7 @@ beforeEach(() => {
   auth.signInError = null;
   auth.adminError = null;
   auth.clientError = false;
+  config.configured = true;
 });
 
 function loginForm(next = "") {
@@ -251,6 +258,13 @@ describe("admin route guard", () => {
 });
 
 describe("isAdminSession", () => {
+  it("fails closed when Supabase is not configured", async () => {
+    config.configured = false;
+    const { getAdminStatus } = await import("@/lib/auth/session");
+
+    await expect(getAdminStatus()).resolves.toBe(false);
+  });
+
   it("takes the database's answer and fails closed", async () => {
     const { isAdminSession } = await import("@/lib/auth/session");
     const client = (result: { data: boolean | null; error: { message: string } | null }) =>
