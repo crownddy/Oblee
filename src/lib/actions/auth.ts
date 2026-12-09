@@ -10,8 +10,10 @@ import {
   registerSchema,
   resetPasswordSchema,
 } from "@/lib/validation/auth";
-import { getOrigin, safeNextPath } from "@/lib/utils/request";
+import { getOrigin, optionalNextPath, safeNextPath } from "@/lib/utils/request";
 import { describeAuthError } from "@/lib/auth/errors";
+import { resolveLoginDestination } from "@/lib/auth/landing";
+import { isAdminSession } from "@/lib/auth/session";
 
 export interface AuthActionState {
   status: "idle" | "error" | "notice";
@@ -59,8 +61,10 @@ export async function loginAction(
     return { status: "error", message: describeAuthError(error, "login"), values: { email: raw.email, next: raw.next } };
   }
 
+  const destination = resolveLoginDestination(optionalNextPath(raw.next), await isAdminSession(supabase));
+
   revalidatePath("/", "layout");
-  redirect(safeNextPath(raw.next));
+  redirect(destination);
 }
 
 export async function registerAction(

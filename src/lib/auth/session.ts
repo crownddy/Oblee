@@ -42,6 +42,30 @@ async function loadViewer(): Promise<Viewer | null> {
 /** Request-scoped viewer. Null when signed out or Supabase is not configured. */
 export const getViewer = cache(loadViewer);
 
+type ServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+/**
+ * The database's own answer to "is this session an administrator": `is_admin()`
+ * is the master administrator or the admin role, the same check every admin RPC
+ * uses. Pass a client that already holds the session, e.g. straight after sign-in.
+ */
+export async function isAdminSession(supabase: ServerClient): Promise<boolean> {
+  const { data, error } = await supabase.rpc("is_admin");
+  return !error && data === true;
+}
+
+async function loadAdminStatus(): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  try {
+    return await isAdminSession(await createSupabaseServerClient());
+  } catch {
+    return false;
+  }
+}
+
+/** Request-scoped `is_admin()`. Any failure answers false, never true. */
+export const getAdminStatus = cache(loadAdminStatus);
+
 export function viewerRole(viewer: Viewer | null): UserRole | null {
   return viewer?.profile?.role ?? null;
 }
@@ -56,7 +80,7 @@ export async function requireUser(nextPath = "/profile"): Promise<Viewer> {
 
 export async function requireAdmin(): Promise<Viewer> {
   const viewer = await requireUser("/admin");
-  if (viewer.profile?.role !== "admin") {
+  if (!(await getAdminStatus())) {
     redirect("/profile?notice=admin-only");
   }
   return viewer;
