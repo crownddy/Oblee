@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { ConfigNotice } from "@/components/ui/ConfigNotice";
 import { PageNotice } from "@/components/ui/PageNotice";
 import { LoginForm } from "@/components/auth/AuthForms";
-import { getViewer } from "@/lib/auth/session";
+import { getAdminStatus, getViewer } from "@/lib/auth/session";
 import { landingPathFor } from "@/lib/auth/landing";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { optionalNextPath } from "@/lib/utils/request";
@@ -21,7 +21,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const params = await searchParams;
   const requested = optionalNextPath(firstParam(params.next));
   const viewer = await getViewer();
-  if (viewer) redirect(requested ?? landingPathFor(viewer.profile?.role === "admin"));
+  if (viewer) {
+    redirect(requested ?? landingPathFor(await getAdminStatus()));
+  }
 
   const registerHref = requested ? `/register?next=${encodeURIComponent(requested)}` : "/register";
 

@@ -127,10 +127,10 @@ Migrations live in `supabase/migrations` and are idempotent where practical:
   decides its own role; every action re-reads the profile server-side via `getViewer()`.
 * Event ownership is checked in the database and again in server actions. An organiser can only
   edit, archive or re-publish their own events; admins can act on any event.
-* Administrators land on `/admin` after signing in. The destination is chosen by the server from
-  `is_admin()` (master administrator or the admin role) once the session exists, and an explicit
-  `next` still wins, so shared links return to the page that asked. `Visit app` in the admin
-  navigation opens the member app without touching the session.
+* Administrators land on `/admin` after signing in. The destination and the `requireAdmin()` guard
+  both come from `is_admin()` (master administrator or the admin role), and an explicit `next` still
+  wins, so shared links return to the page that asked. `Visit app` in the admin navigation opens the
+  member app without touching the session.
 * Featured placement, report triage and role changes are admin-only database operations. The UI
   hides the controls, and RLS/policies reject the write even if a client sends it.
 * Event covers live in a private bucket. `events.hero_image_url` stores either an https artwork

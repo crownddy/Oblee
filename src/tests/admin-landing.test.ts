@@ -9,7 +9,12 @@ const state = vi.hoisted(() => ({
     | null,
 }));
 
-const auth = vi.hoisted(() => ({ isAdmin: false, signInError: null as { message: string } | null }));
+const auth = vi.hoisted(() => ({
+  isAdmin: false,
+  signInError: null as { message: string } | null,
+  adminError: null as { message: string } | null,
+  clientError: false,
+}));
 
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
@@ -22,18 +27,24 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/supabase/config", () => ({ isSupabaseConfigured: true }));
 
 vi.mock("@/lib/supabase/server", () => ({
-  createSupabaseServerClient: async () => ({
-    auth: {
-      getUser: async () => ({ data: { user: state.user }, error: null }),
-      signInWithPassword: async () => ({ data: { user: {} }, error: auth.signInError }),
-    },
-    from: () => ({
-      select: () => ({
-        eq: () => ({ maybeSingle: async () => ({ data: state.profile, error: null }) }),
+  createSupabaseServerClient: async () => {
+    if (auth.clientError) throw new Error("no client");
+    return {
+      auth: {
+        getUser: async () => ({ data: { user: state.user }, error: null }),
+        signInWithPassword: async () => ({ data: { user: {} }, error: auth.signInError }),
+      },
+      from: () => ({
+        select: () => ({
+          eq: () => ({ maybeSingle: async () => ({ data: state.profile, error: null }) }),
+        }),
       }),
-    }),
-    rpc: async (name: string) => (name === "is_admin" ? { data: auth.isAdmin, error: null } : { data: null, error: null }),
-  }),
+      rpc: async (name: string) =>
+        name === "is_admin"
+          ? { data: auth.isAdmin, error: auth.adminError }
+          : { data: null, error: null },
+    };
+  },
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
@@ -64,6 +75,8 @@ beforeEach(() => {
   signIn(null);
   auth.isAdmin = false;
   auth.signInError = null;
+  auth.adminError = null;
+  auth.clientError = false;
 });
 
 function loginForm(next = "") {
@@ -143,7 +156,34 @@ describe("admin route guard", () => {
     });
   });
 
-  it("sends an ordinary member away from /admin", async () => {
+  it("admits the master administrator even when the profile role says otherwise", async () => {
+    signIn("attendee");
+    auth.isAdmin = true;
+    const { requireAdmin } = await import("@/lib/auth/session");
+
+    const viewer = await requireAdmin();
+    expect(viewer.profile?.role).toBe("attendee");
+  });
+
+  it("admits the master administrator with no profile row at all", async () => {
+    state.user = { id: "11111111-1111-4111-8111-111111111111", email: "owner@oblee.test" };
+    state.profile = null;
+    auth.isAdmin = true;
+    const { requireAdmin } = await import("@/lib/auth/session");
+
+    await expect(requireAdmin()).resolves.toMatchObject({ email: "owner@oblee.test" });
+  });
+
+  it("admits an ordinary administrator", async () => {
+    signIn("admin");
+    auth.isAdmin = true;
+    const { requireAdmin } = await import("@/lib/auth/session");
+
+    const viewer = await requireAdmin();
+    expect(viewer.profile?.role).toBe("admin");
+  });
+
+  it("sends a normal member away from /admin", async () => {
     signIn("attendee");
     const { requireAdmin } = await import("@/lib/auth/session");
 
@@ -152,21 +192,48 @@ describe("admin route guard", () => {
     });
   });
 
-  it("lets an administrator through, so a refresh stays on the dashboard", async () => {
-    signIn("admin");
+  it("sends a member with no profile row away from /admin", async () => {
+    state.user = { id: "11111111-1111-4111-8111-111111111111", email: "ghost@oblee.test" };
+    state.profile = null;
     const { requireAdmin } = await import("@/lib/auth/session");
 
-    const viewer = await requireAdmin();
-    expect(viewer.profile?.role).toBe("admin");
+    await expect(requireAdmin()).rejects.toMatchObject({
+      digest: "NEXT_REDIRECT;replace;/profile?notice=admin-only;307",
+    });
+  });
+
+  it("fails closed when the database check returns an error", async () => {
+    signIn("admin");
+    auth.isAdmin = true;
+    auth.adminError = { message: "permission denied for function is_admin" };
+    const { requireAdmin } = await import("@/lib/auth/session");
+
+    await expect(requireAdmin()).rejects.toMatchObject({
+      digest: "NEXT_REDIRECT;replace;/profile?notice=admin-only;307",
+    });
+  });
+
+  it("fails closed when the database client cannot be created", async () => {
+    signIn("admin");
+    auth.isAdmin = true;
+    auth.clientError = true;
+    const { requireAdmin } = await import("@/lib/auth/session");
+
+    // No session can be read either, so the guard stops at the login screen.
+    await expect(requireAdmin()).rejects.toMatchObject({
+      digest: "NEXT_REDIRECT;replace;/login?next=%2Fadmin;307",
+    });
   });
 
   it("does not carry a previous account's admin access into the next session", async () => {
     signIn("admin");
+    auth.isAdmin = true;
     const first = await import("@/lib/auth/session");
     await expect(first.requireAdmin()).resolves.toMatchObject({ email: "admin@oblee.test" });
 
     vi.resetModules();
     signIn("attendee");
+    auth.isAdmin = false;
     const second = await import("@/lib/auth/session");
 
     await expect(second.requireAdmin()).rejects.toMatchObject({

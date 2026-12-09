@@ -54,6 +54,18 @@ export async function isAdminSession(supabase: ServerClient): Promise<boolean> {
   return !error && data === true;
 }
 
+async function loadAdminStatus(): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  try {
+    return await isAdminSession(await createSupabaseServerClient());
+  } catch {
+    return false;
+  }
+}
+
+/** Request-scoped `is_admin()`. Any failure answers false, never true. */
+export const getAdminStatus = cache(loadAdminStatus);
+
 export function viewerRole(viewer: Viewer | null): UserRole | null {
   return viewer?.profile?.role ?? null;
 }
@@ -68,7 +80,7 @@ export async function requireUser(nextPath = "/profile"): Promise<Viewer> {
 
 export async function requireAdmin(): Promise<Viewer> {
   const viewer = await requireUser("/admin");
-  if (viewer.profile?.role !== "admin") {
+  if (!(await getAdminStatus())) {
     redirect("/profile?notice=admin-only");
   }
   return viewer;
