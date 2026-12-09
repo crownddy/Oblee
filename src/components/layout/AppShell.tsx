@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { NavigationMemory } from "@/components/layout/NavigationMemory";
+import { PageViewTracker } from "@/components/layout/PageViewTracker";
 import { NotificationLive } from "@/components/notifications/NotificationLive";
 import { Splash } from "@/components/layout/Splash";
 import { UIProvider } from "@/components/ui/UIProvider";
@@ -33,6 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <main className="app" id="app">
       <Splash />
       <NavigationMemory />
+      <PageViewTracker />
       <UIProvider>
         {children}
         <NotificationLive />

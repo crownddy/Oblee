@@ -501,15 +501,75 @@ export interface Database {
       my_age_status: { Args: Record<string, never>; Returns: Json };
       set_my_date_of_birth: { Args: { p_date_of_birth: string }; Returns: string };
       admin_list_users: {
-        Args: Record<string, never>;
+        Args: {
+          p_search?: string | null;
+          p_role?: UserRole | null;
+          p_status?: string | null;
+          p_limit?: number | null;
+          p_offset?: number | null;
+        };
         Returns: Array<{
           id: string;
-          full_name: string;
+          full_name: string | null;
           email: string;
           role: UserRole;
           created_at: string;
-          age_verified: boolean;
+          age_verified: boolean | null;
+          suspended_at: string | null;
+          suspended_reason: string | null;
+          last_sign_in_at: string | null;
+          is_master: boolean;
+          event_count: number;
+          reports_against: number;
+          total_count: number;
         }>;
+      };
+      admin_user_detail: { Args: { p_user_id: string }; Returns: Json };
+      admin_list_events: {
+        Args: {
+          p_status?: EventStatus | null;
+          p_search?: string | null;
+          p_category?: string | null;
+          p_city?: string | null;
+          p_free?: boolean | null;
+          p_from?: string | null;
+          p_to?: string | null;
+          p_limit?: number | null;
+          p_offset?: number | null;
+        };
+        Returns: Json;
+      };
+      admin_event_detail: { Args: { p_event_id: string }; Returns: Json };
+      admin_overview: { Args: { p_from?: string; p_to?: string }; Returns: Json };
+      admin_series: {
+        Args: { p_from: string; p_to: string };
+        Returns: Array<{
+          day: string;
+          users: number;
+          events: number;
+          saves: number;
+          reports: number;
+          views: number;
+          visitors: number;
+        }>;
+      };
+      admin_breakdowns: { Args: Record<string, never>; Returns: Json };
+      admin_analytics: { Args: { p_from?: string; p_to?: string }; Returns: Json };
+      admin_storage_report: { Args: Record<string, never>; Returns: Json };
+      admin_notification_stats: { Args: Record<string, never>; Returns: Json };
+      admin_failed_notifications: { Args: { p_limit?: number }; Returns: Json };
+      admin_broadcast_notification: { Args: { p_title: string; p_body: string }; Returns: number };
+      admin_list_audit: { Args: { p_limit?: number; p_offset?: number; p_action?: string | null }; Returns: Json };
+      set_user_suspended: {
+        Args: { p_user_id: string; p_suspended: boolean; p_reason?: string | null };
+        Returns: undefined;
+      };
+      is_master_admin: { Args: Record<string, never>; Returns: boolean };
+      is_suspended: { Args: { p_user_id?: string }; Returns: boolean };
+      prune_page_views: { Args: { p_keep_days?: number }; Returns: number };
+      record_page_view: {
+        Args: { p_path: string; p_device: string; p_referrer_host: string | null; p_visitor_hash: string };
+        Returns: undefined;
       };
     };
     Enums: {
