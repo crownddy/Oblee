@@ -83,6 +83,13 @@ Access rules:
 - Accounts without a stored date of birth cannot publish, edit or restore events.
   `enforce_verified_organiser()` (`0011_age_verification.sql`) is the authority; the UI gate is
   `requireVerifiedAdult()` and the one-field screen is `/verify-age` (`set_my_date_of_birth`).
+- Members change their name at most once every 30 days. `update_my_name()`
+  (`0023_name_change_limit.sql`) is the only writer: the 0002 grant is reduced to `avatar_url`, a
+  guard trigger refuses every other path, and `my_name_status()` is the only read of
+  `full_name_changed_at`. Eligibility is the database clock - never a client timestamp or flag - and
+  the row is locked `for update`, so two devices racing cannot both win. Saving the stored name
+  returns `unchanged` and costs no allowance. `getMyNameStatus()` in `src/lib/services/profile.ts`
+  and `updateNameAction` only report what the RPC decided.
 - Event covers are private. `events.hero_image_url` holds an https link or an object path
   (`<organiser-uuid>/<file>`). Sign paths server-side with `resolveEventImages()` in
   `src/lib/services/storage.ts`; never call `getPublicUrl()` and never send a raw path to the browser.

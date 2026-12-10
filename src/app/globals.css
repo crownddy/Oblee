@@ -2633,6 +2633,61 @@ button.chip {
   color: var(--mute);
 }
 
+.pf-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.pf-main small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.pf-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pf-name b {
+  overflow-wrap: anywhere;
+}
+
+.pf-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg2);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  flex: none;
+}
+
+.name-form {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+.name-form .fl {
+  margin-top: 0;
+}
+
+.name-form .note {
+  margin-top: 8px;
+}
+
+.name-form .two {
+  margin-top: 12px;
+}
+
 .badge {
   display: inline-block;
   border-radius: 99px;
