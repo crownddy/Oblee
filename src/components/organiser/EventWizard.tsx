@@ -48,7 +48,8 @@ import { goBackToOrigin } from "@/lib/navigation/history";
 import { CONFIG_REQUIRED_MESSAGE, isSupabaseConfigured } from "@/lib/supabase/config";
 import type { EventContact } from "@/lib/types/domain";
 import type { EventInput } from "@/lib/validation/event";
-import { coverStyle } from "@/lib/utils/events";
+import { GradientCoverArt } from "@/components/events/GradientCoverArt";
+import { coverStyle, isGradientCover } from "@/lib/utils/events";
 import { eventImagePath } from "@/lib/utils/images";
 import { cn } from "@/lib/utils/cn";
 import { formatEventDate, formatTime, toInstant, todayKey } from "@/lib/utils/format";
@@ -741,7 +742,11 @@ export function EventWizard({
                 >
                   Remove
                 </button>
-                {draft.title || "Your event"}
+                {isGradientCover(coverEvent) ? (
+                  <GradientCoverArt title={draft.title || "Your event"} compact />
+                ) : (
+                  draft.title || "Your event"
+                )}
               </div>
             ) : null}
           </>
@@ -1232,6 +1237,9 @@ export function EventWizard({
             className="pvw"
             style={{ ...coverStyle(coverEvent), height: 200, marginTop: 0 }}
           >
+            {isGradientCover(coverEvent) ? (
+              <GradientCoverArt title={draft.title || "Your event"} compact />
+            ) : null}
             <span className="tg" style={{ "--t": categoryColor(draft.category), top: "auto", bottom: 12 } as React.CSSProperties}>
               {categoryLabel(draft.category)}
             </span>

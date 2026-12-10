@@ -198,6 +198,19 @@ svg {
   height: 104px;
 }
 
+/* The supplied lockup is dark indigo, so on a coloured cover it sits on a light
+   plate; the artwork itself is never recoloured. */
+.brand-logo--cover {
+  height: 50px;
+  padding: 5px 9px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 6px 18px rgba(10, 5, 35, 0.22);
+}
+
+.brand-logo--cover img {
+  height: 38px;
+}
+
 /* The supplied lockup is dark indigo. On dark surfaces it gets a light plate so
    the wordmark and tagline stay visible; the artwork itself is never recoloured. */
 html[data-mode="dark"] .brand-logo,
@@ -1363,6 +1376,77 @@ ol.tm {
 .hero .tg {
   position: static !important;
   display: inline-block;
+}
+
+/* Branded gradient cover: the Oblee mark near the top, the event name centred.
+   Only events with no uploaded image get this; photo covers keep their layout. */
+.gcover {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  container-type: inline-size;
+  pointer-events: none;
+}
+
+.gcover-mark {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.gcover .gcover-title {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(86%, 24ch);
+  margin: 0;
+  color: #fff;
+  text-align: center;
+  font-size: clamp(20px, 8cqw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.06;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 16px rgba(10, 5, 35, 0.35);
+}
+
+.gcover[data-size="medium"] .gcover-title {
+  width: min(88%, 26ch);
+  font-size: clamp(17px, 6.6cqw, 28px);
+}
+
+.gcover[data-size="long"] .gcover-title {
+  width: min(92%, 32ch);
+  font-size: clamp(14px, 5.2cqw, 22px);
+}
+
+/* The wizard preview is shorter, so the mark sits closer to the top edge. */
+.gcover-sm .gcover-mark {
+  top: 12px;
+}
+
+.gcover-sm .brand-logo--cover {
+  height: 42px;
+  padding: 4px 8px;
+}
+
+.gcover-sm .brand-logo--cover img {
+  height: 32px;
+}
+
+.gcover-sm .gcover-title {
+  font-size: clamp(16px, 6.4cqw, 24px);
+}
+
+.gcover-sm[data-size="medium"] .gcover-title {
+  font-size: clamp(14px, 5.4cqw, 20px);
+}
+
+.gcover-sm[data-size="long"] .gcover-title {
+  font-size: clamp(12px, 4.4cqw, 17px);
 }
 
 .sh {
