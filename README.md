@@ -382,6 +382,11 @@ Canonicals, `og:url`, `og:image`, JSON-LD, sitemap entries, the `robots.txt` lin
 `emailRedirectTo` of every auth email are built from it, so no page can publish `localhost` or the
 retired `oblee-liart.vercel.app` alias.
 
+The old Vercel host keeps serving the app rather than redirecting in code: a redirect would cut
+the PKCE code verifier — a cookie bound to the old host — out of confirmation links sent before the
+move. Point `oblee-liart.vercel.app` at `https://www.oblee.online` with a Vercel domain redirect
+instead, once those links have expired.
+
 Supabase Auth needs two dashboard settings that are deliberately not in the repository
 (Authentication → URL Configuration):
 
