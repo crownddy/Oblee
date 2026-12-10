@@ -190,7 +190,7 @@ function toDraft(initial?: WizardInitial): Draft {
         VVIP: { on: false, price: "" },
       },
       tables: [{ seats: "4", quantity: "1" }],
-      contacts: [{ kind: "whatsapp", caption: CONTACT_CAPTIONS.whatsapp[0]!, countryCode: "+234", value: "" }],
+      contacts: [],
       agreeTerms: false,
     };
   }
@@ -229,9 +229,7 @@ function toDraft(initial?: WizardInitial): Draft {
     tables: initial.tables.length
       ? initial.tables.map((table) => ({ seats: String(table.seats), quantity: String(table.quantity) }))
       : [{ seats: "4", quantity: "1" }],
-    contacts: initial.contacts.length
-      ? initial.contacts.map((contact) => ({ ...contact }))
-      : [{ kind: "whatsapp", caption: CONTACT_CAPTIONS.whatsapp[0]!, countryCode: "+234", value: "" }],
+    contacts: initial.contacts.map((contact) => ({ ...contact })),
     agreeTerms: true,
   };
 }
@@ -393,7 +391,6 @@ export function EventWizard({
         if (chosen.length === 0) return "Pick at least one reservation mode.";
         if (chosen.some((modeKey) => !(Number(draft.tiers[modeKey].price) > 0))) return "Add a price for each selected mode.";
       }
-      if (draft.contacts.length === 0) return "Add at least one RSVP contact.";
       if (draft.contacts.some((contact) => !contactIsValid(contact))) return "Add a valid contact for each RSVP.";
       if (!draft.agreeTerms) return "Please accept the Terms and Conditions.";
     }
@@ -1033,6 +1030,46 @@ export function EventWizard({
             How should guests respond?
           </p>
 
+          <div className="rs" role="radiogroup" aria-label="RSVP contact method">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={draft.contacts.length === 0}
+              className={cn(draft.contacts.length === 0 && "on")}
+              onClick={() => update("contacts", [])}
+            >
+              <span style={{ color: "var(--mute)" }}>
+                <Icon name="close" size={22} />
+              </span>
+              None
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={draft.contacts.length > 0}
+              className={cn(draft.contacts.length > 0 && "on")}
+              onClick={() =>
+                update(
+                  "contacts",
+                  draft.contacts.length > 0
+                    ? draft.contacts
+                    : [{ kind: "whatsapp", caption: CONTACT_CAPTIONS.whatsapp[0]!, countryCode: "+234", value: "" }],
+                )
+              }
+            >
+              <span style={{ color: "var(--mute)" }}>
+                <Icon name="chat" size={22} />
+              </span>
+              Add contact
+            </button>
+          </div>
+
+          {draft.contacts.length === 0 ? (
+            <p style={{ color: "var(--mute)", fontSize: 12.5, marginTop: 10 }}>
+              No RSVP contact. Guests will be told to just turn up.
+            </p>
+          ) : null}
+
           {draft.contacts.map((contact, index) => (
             <div className="card rv" key={index}>
               {draft.contacts.length > 1 ? (
@@ -1151,19 +1188,21 @@ export function EventWizard({
               )}
             </div>
           ))}
-          <button
-            type="button"
-            className="btn o"
-            style={{ width: "100%", flex: "none", height: 46, marginTop: 12 }}
-            onClick={() =>
-              update("contacts", [
-                ...draft.contacts,
-                { kind: "call", caption: CONTACT_CAPTIONS.call[0]!, countryCode: "+234", value: "" },
-              ])
-            }
-          >
-            + Add another RSVP
-          </button>
+          {draft.contacts.length > 0 ? (
+            <button
+              type="button"
+              className="btn o"
+              style={{ width: "100%", flex: "none", height: 46, marginTop: 12 }}
+              onClick={() =>
+                update("contacts", [
+                  ...draft.contacts,
+                  { kind: "call", caption: CONTACT_CAPTIONS.call[0]!, countryCode: "+234", value: "" },
+                ])
+              }
+            >
+              + Add another RSVP
+            </button>
+          ) : null}
 
           <label className="ck">
             <input
@@ -1271,17 +1310,21 @@ export function EventWizard({
           </div>
           <div className="card">
             <b>RSVP</b>
-            {draft.contacts.map((contact, index) => (
-              <div className="row" style={{ marginTop: 8 }} key={index}>
-                <span style={{ color: CONTACT_COLORS[contact.kind] }}>
-                  <Icon name={CONTACT_ICONS[contact.kind]} size={18} />
-                </span>
-                <span style={{ minWidth: 0 }}>
-                  {contact.caption}
-                  {contact.value ? `, ${contact.kind === "email" ? contact.value : `${contact.countryCode} ${contact.value}`}` : ""}
-                </span>
-              </div>
-            ))}
+            {draft.contacts.length > 0 ? (
+              draft.contacts.map((contact, index) => (
+                <div className="row" style={{ marginTop: 8 }} key={index}>
+                  <span style={{ color: CONTACT_COLORS[contact.kind] }}>
+                    <Icon name={CONTACT_ICONS[contact.kind]} size={18} />
+                  </span>
+                  <span style={{ minWidth: 0 }}>
+                    {contact.caption}
+                    {contact.value ? `, ${contact.kind === "email" ? contact.value : `${contact.countryCode} ${contact.value}`}` : ""}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <p style={{ color: "var(--mute)", fontSize: 12.5, marginTop: 8 }}>No RSVP contact.</p>
+            )}
           </div>
           <p style={{ color: "var(--mute)", fontSize: 12.5, marginTop: 14 }}>{draft.description}</p>
         </>

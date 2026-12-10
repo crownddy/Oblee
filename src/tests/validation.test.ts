@@ -41,10 +41,26 @@ describe("eventInputSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("requires at least one RSVP contact", () => {
+  it("publishes without an RSVP contact", () => {
     const result = eventInputSchema.safeParse({ ...validEvent, contacts: [] });
+    expect(result.success).toBe(true);
+    expect(result.data?.contacts).toEqual([]);
+  });
+
+  it("still validates a contact that is provided", () => {
+    const result = eventInputSchema.safeParse({
+      ...validEvent,
+      contacts: [{ kind: "whatsapp", caption: "Chat on WhatsApp", countryCode: "+234", value: "" }],
+    });
     expect(result.success).toBe(false);
-    expect(result.error?.issues.some((issue) => issue.message === "Add at least one RSVP contact.")).toBe(true);
+    expect(result.error?.issues.some((issue) => issue.message === "Add a valid phone number.")).toBe(true);
+  });
+
+  it("caps RSVP contacts at four", () => {
+    const contact = validEvent.contacts[0]!;
+    const result = eventInputSchema.safeParse({ ...validEvent, contacts: Array(5).fill(contact) });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.some((issue) => issue.message === "Use up to 4 RSVP contacts.")).toBe(true);
   });
 
   it("requires ticket tiers for paid events", () => {

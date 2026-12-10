@@ -81,7 +81,8 @@ export const eventInputSchema = z
     ladiesFree: z.boolean().default(false),
     tickets: z.array(ticketTierSchema).max(3).default([]),
     tables: z.array(eventTableSchema).max(10).default([]),
-    contacts: z.array(contactSchema).min(1, "Add at least one RSVP contact.").max(4),
+    // Optional: "None" is a valid answer, so guests simply turn up.
+    contacts: z.array(contactSchema).max(4, "Use up to 4 RSVP contacts."),
     agreeTerms: z.literal(true, "Please accept the Terms and Conditions."),
     /** Client-generated id so a retried publish cannot create a second event. */
     requestId: z.string().uuid().optional(),
