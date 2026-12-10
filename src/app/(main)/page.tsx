@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { DiscoverScreen, type SearchParamsRecord } from "@/components/events/DiscoverScreen";
-import { canonicalPath, discoveryRobots, isFilteredView } from "@/lib/seo";
+import { canonicalPath, discoveryRobots, isFilteredView, socialCard } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,10 @@ export async function generateMetadata({
   return {
     ...(filtered
       ? { robots: discoveryRobots("home", params) }
-      : { alternates: { canonical: canonicalPath("/", params) }, openGraph: { url: "/" } }),
+      : {
+          alternates: { canonical: canonicalPath("/", params) },
+          openGraph: socialCard({ path: "/" }),
+        }),
   };
 }
 

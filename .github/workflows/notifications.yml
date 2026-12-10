@@ -10,7 +10,7 @@ name: Dispatch due notifications
 # delayed, so it must never be the only path.
 #
 # Required repository secrets:
-#   APP_URL                 e.g. https://oblee-liart.vercel.app
+#   APP_URL                 e.g. https://www.oblee.online
 #   PUSH_DISPATCH_SECRET    same value as the Vercel environment variable
 # Optional fallback (in-app notifications only, no browser push):
 #   SUPABASE_URL

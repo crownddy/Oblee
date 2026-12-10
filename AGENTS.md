@@ -101,9 +101,14 @@ Access rules:
   call the RPCs directly. Timezones must be real IANA names; `normaliseTimezone()` guards rendering.
 - `next` parameters always go through `safeNextPath()`, which resolves against a throwaway base so
   `//host`, `/\host` and control-character tricks cannot leave the site.
+- The canonical production origin is `https://www.oblee.online` (`PRODUCTION_SITE_URL`). Every
+  answer from `resolveSiteUrl()` passes through `canonicalOrigin()`, which rewrites
+  `www.oblee.online`, the bare apex `oblee.online` and the retired `oblee-liart.vercel.app` alias to
+  it, so no canonical, sitemap entry, `robots.txt` line or auth email can name the old host.
+  `getOrigin()` in `src/lib/utils/request.ts` canonicalises the request origin for the same reason.
 - SEO origins are resolved per request by `getSiteUrl()` (`src/lib/site-url.server.ts`): explicit
   non-local `NEXT_PUBLIC_SITE_URL`, then `VERCEL_PROJECT_PRODUCTION_URL`, then the request host,
-  then `VERCEL_URL`, then localhost. `sitemap.xml` and `robots.txt` are `force-dynamic` for this
+  then `VERCEL_URL`, then the official origin in a production build (localhost otherwise). `sitemap.xml` and `robots.txt` are `force-dynamic` for this
   reason. Never reintroduce a module-level `siteUrl` constant; `VERCEL_PROJECT_PRODUCTION_URL` is
   optional and is absent when Vercel system environment variables are disabled.
 - Back and close controls go through `canGoBack()` / `goBackToOrigin()` in

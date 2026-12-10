@@ -36,6 +36,8 @@ import { resolveSiteUrl } from "@/lib/site-url";
 import type { EventDetail } from "@/lib/types/domain";
 
 const SITE = "https://oblee.example";
+const OFFICIAL = "https://www.oblee.online";
+const LEGACY_HOST = "oblee-liart.vercel.app";
 
 beforeEach(() => {
   requestState.headers.clear();
@@ -363,18 +365,21 @@ describe("robots.txt", () => {
 });
 
 describe("production SEO outputs", () => {
-  it("resolves canonicals, Open Graph and JSON-LD from the serving host without Vercel variables", async () => {
+  const serveFrom = async (host: string) => {
     requestState.headers.clear();
-    requestState.headers.set("host", "oblee-liart.vercel.app");
+    requestState.headers.set("host", host);
     requestState.headers.set("x-forwarded-proto", "https");
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "http://localhost:3000");
     vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
     vi.stubEnv("VERCEL_URL", "");
     vi.resetModules();
-
     const { getSiteUrl } = await import("@/lib/site-url.server");
-    const site = await getSiteUrl();
-    expect(site).toBe("https://oblee-liart.vercel.app");
+    return getSiteUrl();
+  };
+
+  it("resolves canonicals, Open Graph and JSON-LD from the serving host without Vercel variables", async () => {
+    const site = await serveFrom("www.oblee.online");
+    expect(site).toBe(OFFICIAL);
 
     const detail = event();
     expect(absoluteUrl(site, canonicalPath("/"))).toBe(`${site}/`);
@@ -384,6 +389,94 @@ describe("production SEO outputs", () => {
     expect((organisationJsonLd(site) as { logo: string }).logo).toBe(`${site}/brand/icons/icon-512.png`);
     expect((eventJsonLd(detail, site) as { url: string }).url).toBe(`${site}/events/${detail.id}`);
     expect(eventMetadata(detail).openGraph?.url).toBe(`/events/${detail.id}`);
+  });
+
+  it("answers with the official domain when the retired alias still serves the page", async () => {
+    const site = await serveFrom(LEGACY_HOST);
+    expect(site).toBe(OFFICIAL);
+
+    const detail = event();
+    for (const url of [
+      absoluteUrl(site, `/events/${detail.id}`),
+      (websiteJsonLd(site) as { url: string }).url,
+      (eventJsonLd(detail, site) as { url: string }).url,
+    ]) {
+      expect(url.startsWith(OFFICIAL)).toBe(true);
+      expect(url).not.toContain("oblee-liart");
+    }
+  });
+});
+
+describe("social sharing", () => {
+  it("shares an event on the official domain with a complete card", () => {
+    const detail = event();
+    const meta = eventMetadata(detail);
+    const card = meta.openGraph;
+    const canonical = new URL(String(meta.alternates?.canonical), OFFICIAL).toString();
+    const shared = new URL(String(card?.url), OFFICIAL).toString();
+    const images = Array.isArray(card?.images) ? card.images : card?.images ? [card.images] : [];
+    const image = images[0];
+    const imageUrl = new URL(
+      typeof image === "string" ? image : image instanceof URL ? image.href : String(image?.url),
+      OFFICIAL,
+    ).toString();
+
+    expect(canonical).toBe(`${OFFICIAL}/events/${detail.id}`);
+    expect(shared).toBe(canonical);
+    expect(card?.siteName).toBe("Oblee");
+    expect(card?.title).toBe(detail.title);
+    expect(card?.description).toBe(meta.description);
+    expect((card as { type?: string } | undefined)?.type).toBe("article");
+    expect(imageUrl).toBe(`${OFFICIAL}/opengraph-image`);
+    expect(meta.twitter).toMatchObject({ card: "summary_large_image", title: detail.title });
+    expect(JSON.stringify(meta)).not.toMatch(/localhost|oblee-liart/);
+  });
+
+  it("gives every public page an absolute canonical and a complete Open Graph card", async () => {
+    const { metadata: terms } = await import("@/app/terms/page");
+    const { metadata: privacy } = await import("@/app/privacy/page");
+    const { generateMetadata: homeMetadata } = await import("@/app/(main)/page");
+    const { generateMetadata: exploreMetadata } = await import("@/app/(main)/explore/page");
+
+    const pages = [
+      { path: "/", meta: await homeMetadata({ searchParams: Promise.resolve({}) }) },
+      { path: "/explore", meta: await exploreMetadata({ searchParams: Promise.resolve({}) }) },
+      { path: "/terms", meta: terms },
+      { path: "/privacy", meta: privacy },
+    ];
+
+    for (const { path, meta } of pages) {
+      const canonical = String(meta.alternates?.canonical);
+      expect(canonical).toBe(path);
+      expect(new URL(canonical, OFFICIAL).toString()).toBe(`${OFFICIAL}${path}`);
+      expect(meta.openGraph?.siteName).toBe("Oblee");
+      expect(meta.openGraph?.url).toBe(path);
+      expect(new URL(String(meta.openGraph?.url), OFFICIAL).toString()).toBe(`${OFFICIAL}${path}`);
+      expect(meta.openGraph?.title).toBeTruthy();
+      expect(meta.openGraph?.description).toBeTruthy();
+
+      // A page-level card replaces the layout's, so the image must be named here
+      // too — otherwise the file-convention image is silently dropped.
+      const images = Array.isArray(meta.openGraph?.images)
+        ? meta.openGraph.images
+        : meta.openGraph?.images
+          ? [meta.openGraph.images]
+          : [];
+      expect(images).toHaveLength(1);
+      const first = images[0];
+      const imageUrl = new URL(
+        typeof first === "string" ? first : first instanceof URL ? first.href : String(first?.url),
+        OFFICIAL,
+      ).toString();
+      expect(imageUrl).toBe(`${OFFICIAL}/opengraph-image`);
+    }
+  });
+
+  it("keeps a filtered home view out of the index and off the canonical", async () => {
+    const { generateMetadata: homeMetadata } = await import("@/app/(main)/page");
+    const meta = await homeMetadata({ searchParams: Promise.resolve({ q: "rave" }) });
+    expect(meta.alternates?.canonical).toBeUndefined();
+    expect(meta.robots).toMatchObject({ index: false, follow: true });
   });
 });
 

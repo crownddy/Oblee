@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { socialCard } from "@/lib/seo";
 
 const DESCRIPTION =
   "The rules for using Oblee as an attendee, an organiser or an administrator, including event listings and saved events.";
@@ -8,7 +9,7 @@ export const metadata = {
   title: "Terms and Conditions",
   description: DESCRIPTION,
   alternates: { canonical: "/terms" },
-  openGraph: { title: "Terms and Conditions", description: DESCRIPTION, url: "/terms" },
+  openGraph: socialCard({ path: "/terms", title: "Terms and Conditions", description: DESCRIPTION }),
 };
 
 export default function TermsPage() {

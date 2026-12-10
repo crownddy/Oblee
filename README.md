@@ -321,7 +321,13 @@ Canonical, sitemap and structured-data URLs come from one resolver, `src/lib/sit
 | 2 | `VERCEL_PROJECT_PRODUCTION_URL` | The project's production domain, when Vercel system environment variables are enabled |
 | 3 | The request host | The host actually serving the page; works when no URL variable is configured |
 | 4 | `VERCEL_URL` | The deployment's own host, for build-time output with no request context |
-| 5 | `http://localhost:3000` | Local development |
+| 5 | `https://www.oblee.online`, or `http://localhost:3000` outside a production build | Last resort |
+
+Every answer then passes through `canonicalOrigin()` in the same file: `www.oblee.online`,
+`oblee.online` and the retired `oblee-liart.vercel.app` alias all resolve to
+`https://www.oblee.online`. A request that still arrives on the apex or the old Vercel alias is
+served normally, but the canonicals, social cards, sitemap entries and auth emails it generates name
+the official domain. Preview deployments and local development keep their own host.
 
 A localhost value is ignored while a real host is available, so an `.env.local` copied into the
 Vercel dashboard cannot publish `http://localhost:3000` in canonicals, `robots.txt` or the sitemap.
@@ -368,6 +374,29 @@ The app is a standard Next.js project with no custom server. On Vercel: import t
 add the environment variables above, and deploy. `src/proxy.ts` refreshes the Supabase session
 cookie on navigation; no other runtime configuration is required. `NEXT_PUBLIC_*` values are baked
 into the build, so set them before the first deploy, not afterwards.
+
+### Production domain
+
+The canonical origin is `https://www.oblee.online` (`PRODUCTION_SITE_URL` in `src/lib/site-url.ts`).
+Canonicals, `og:url`, `og:image`, JSON-LD, sitemap entries, the `robots.txt` lines and the
+`emailRedirectTo` of every auth email are built from it, so no page can publish `localhost` or the
+retired `oblee-liart.vercel.app` alias.
+
+The old Vercel host keeps serving the app rather than redirecting in code: a redirect would cut
+the PKCE code verifier — a cookie bound to the old host — out of confirmation links sent before the
+move. Point `oblee-liart.vercel.app` at `https://www.oblee.online` with a Vercel domain redirect
+instead, once those links have expired.
+
+Supabase Auth needs two dashboard settings that are deliberately not in the repository
+(Authentication → URL Configuration):
+
+1. **Site URL**: `https://www.oblee.online`
+2. **Redirect URLs**:
+   * `https://www.oblee.online/**`
+   * `https://oblee.online/**`
+   * `https://oblee-liart.vercel.app/**` — keep until links sent before the move have expired
+   * `https://*-crownddy.vercel.app/**` — preview deployments
+   * `http://localhost:3000/**` — local development
 
 ### Deployment checklist
 

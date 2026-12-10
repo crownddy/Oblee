@@ -29,7 +29,7 @@ export const REQUIRED_ENV_VARS = [
   {
     name: "NEXT_PUBLIC_SITE_URL",
     description:
-      "Public origin for canonicals, the sitemap, robots.txt and auth emails. Optional on Vercel: it falls back to the project's production domain.",
+      "Public origin for canonicals, the sitemap, robots.txt and auth emails. Production is https://www.oblee.online. Optional on Vercel: it falls back to the project's production domain, then the serving host.",
   },
 ] as const;
 
