@@ -152,7 +152,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
               ))
             ) : (
               <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>
-                This event has no public contact yet. Save it and check back, or follow the organiser’s updates.
+                No RSVP needed — just turn up.
               </p>
             )}
           </div>

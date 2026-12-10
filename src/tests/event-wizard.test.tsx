@@ -65,6 +65,7 @@ function reachReservations() {
 
 function reachTerms() {
   reachReservations();
+  fireEvent.click(screen.getByRole("radio", { name: /add contact/i }));
   fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "08012345678" } });
   fireEvent.click(screen.getByLabelText(/i agree to the oblee/i));
   fireEvent.click(screen.getByRole("button", { name: /review & publish/i }));
@@ -172,6 +173,55 @@ describe("event creation wizard steps", () => {
 
     expect(screen.getByText("Table Reservations")).toBeInTheDocument();
     expect(body.scrollTop).toBe(0);
+  });
+});
+
+describe("RSVP contact method", () => {
+  it("starts on None and does not ask for a contact", () => {
+    reachReservations();
+
+    expect(screen.getByRole("radio", { name: /none/i })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByLabelText(/phone number/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/rsvp email/i)).not.toBeInTheDocument();
+  });
+
+  it("publishes with no RSVP contact", async () => {
+    reachReservations();
+    fireEvent.click(screen.getByLabelText(/i agree to the oblee/i));
+    fireEvent.click(screen.getByRole("button", { name: /review & publish/i }));
+
+    expect(screen.queryByText(/add a valid contact/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^publish$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+
+    expect(await screen.findByText("Event Posted Successfully!")).toBeInTheDocument();
+    expect(vi.mocked(createEventAction).mock.calls[0]![0].contacts).toEqual([]);
+  });
+
+  it("shows the contact card once a method is chosen and hides it again", () => {
+    reachReservations();
+
+    fireEvent.click(screen.getByRole("radio", { name: /add contact/i }));
+    expect(screen.getByLabelText(/phone number/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^whatsapp$/i })).toHaveClass("on");
+
+    fireEvent.click(screen.getByRole("radio", { name: /none/i }));
+    expect(screen.queryByLabelText(/phone number/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add another rsvp/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps every existing method selectable", () => {
+    reachReservations();
+    fireEvent.click(screen.getByRole("radio", { name: /add contact/i }));
+
+    for (const [label, field] of [
+      ["email", /rsvp email/i],
+      ["call", /phone number/i],
+      ["whatsapp", /phone number/i],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${label}$`, "i") }));
+      expect(screen.getByLabelText(field)).toBeInTheDocument();
+    }
   });
 });
 

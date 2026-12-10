@@ -50,6 +50,9 @@ Access rules:
   to anon; never email/phone), and `events.tags` (first two, then "+N"). `pricingFrom()` in
   `src/lib/utils/events.ts` is the single source of truth and is shared by the Supabase and demo
   paths, so a paid event with no tiers shows no badge rather than "FREE".
+- RSVP is optional. The wizard's `None` choice stores `contacts: []`, `eventInputSchema` accepts
+  an empty list, and the event page renders "No RSVP needed — just turn up." with no contact
+  buttons. WhatsApp, call and email contacts keep the same validation when one is added.
 - Cards show no status badge: `event_status` only has published/archived/removed, discovery never
   returns the latter two, and the organiser archive tab labels archived events itself.
 - Discovery filtering is built by `buildDiscoveryQuery()` in `src/lib/utils/discovery.ts` and is
