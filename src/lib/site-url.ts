@@ -7,6 +7,31 @@
 
 export const LOCAL_SITE_URL = "http://localhost:3000";
 
+/**
+ * The official production origin. Canonicals, Open Graph, robots.txt, the
+ * sitemap, structured data and auth email links are built on it, so a moved
+ * deployment cannot leave the retired host in an index or an email.
+ */
+export const PRODUCTION_SITE_URL = "https://www.oblee.online";
+
+/**
+ * Hosts rewritten to the official origin: the bare apex (the canonical host is
+ * `www`) and the Vercel alias production used before the move. A request that
+ * still arrives on one of them is served normally, but every URL it generates
+ * names the official domain.
+ */
+const CANONICAL_HOSTS = new Set(["www.oblee.online", "oblee.online", "oblee-liart.vercel.app"]);
+
+/** Maps a retired or non-canonical production host onto the official origin. */
+export function canonicalOrigin(origin: string): string {
+  try {
+    const { hostname } = new URL(withScheme(origin));
+    return CANONICAL_HOSTS.has(hostname.toLowerCase()) ? PRODUCTION_SITE_URL : origin;
+  } catch {
+    return origin;
+  }
+}
+
 type Env = Record<string, string | undefined>;
 
 /** Structural shape of Next's `headers()` result, so tests need no request. */
@@ -67,7 +92,12 @@ export function originFromHeaders(headers: RequestHeaders): string | undefined {
  *      unavailable, and it keeps previews and custom domains correct.
  *   4. `VERCEL_URL` — the deployment's own host, for build-time output with no
  *      request context.
- *   5. `http://localhost:3000` — local development.
+ *   5. `https://www.oblee.online` in a production build with no host to read,
+ *      otherwise `http://localhost:3000` — local development.
+ *
+ * Every answer passes through `canonicalOrigin()`, so the retired
+ * `oblee-liart.vercel.app` alias and the bare apex resolve to the official
+ * domain instead of pinning themselves into canonicals or auth emails.
  *
  * A localhost value is ignored while a real host is available: a deployment
  * whose `NEXT_PUBLIC_SITE_URL` was copied from `.env.local` must not publish
@@ -76,16 +106,16 @@ export function originFromHeaders(headers: RequestHeaders): string | undefined {
 export function resolveSiteUrl(env: Env = process.env, requestOrigin?: string): string {
   const explicit = clean(env.NEXT_PUBLIC_SITE_URL);
   const explicitOrigin = explicit ? withScheme(explicit) : undefined;
-  if (explicitOrigin && !isLocalOrigin(explicitOrigin)) return explicitOrigin;
+  if (explicitOrigin && !isLocalOrigin(explicitOrigin)) return canonicalOrigin(explicitOrigin);
 
   const productionHost = clean(env.VERCEL_PROJECT_PRODUCTION_URL);
-  if (productionHost) return withScheme(productionHost);
+  if (productionHost) return canonicalOrigin(withScheme(productionHost));
 
   const request = clean(requestOrigin);
-  if (request) return withScheme(request);
+  if (request) return canonicalOrigin(withScheme(request));
 
   const deploymentHost = clean(env.VERCEL_URL);
-  if (deploymentHost) return withScheme(deploymentHost);
+  if (deploymentHost) return canonicalOrigin(withScheme(deploymentHost));
 
-  return LOCAL_SITE_URL;
+  return env.NODE_ENV === "production" ? PRODUCTION_SITE_URL : LOCAL_SITE_URL;
 }

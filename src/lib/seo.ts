@@ -75,6 +75,32 @@ export function discoveryRobots(
   return { index: true, follow: true };
 }
 
+/**
+ * The card every page shares. `app/opengraph-image.tsx` renders it, and it is
+ * named explicitly because a page-level `openGraph` replaces the layout's and
+ * would otherwise drop the image Next adds by file convention.
+ */
+export function socialCard({
+  path,
+  title = DEFAULT_TITLE,
+  description = DEFAULT_DESCRIPTION,
+  type = "website",
+}: {
+  path: string;
+  title?: string;
+  description?: string;
+  type?: "website" | "article";
+}): NonNullable<Metadata["openGraph"]> {
+  return {
+    type,
+    title,
+    description,
+    siteName: SITE_NAME,
+    url: path,
+    images: [{ url: OPEN_GRAPH_IMAGE, width: 1200, height: 630, alt: DEFAULT_TITLE }],
+  };
+}
+
 export function absoluteUrl(siteUrl: string, path: string): string {
   return `${siteUrl.replace(/\/+$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
 }
@@ -109,16 +135,14 @@ export function eventMetadata(event: EventDetail): Metadata {
     // private events stay reachable for people holding a grant; neither belongs
     // in an index.
     robots: indexable ? { index: true, follow: true } : { index: false, follow: false },
-    openGraph: {
-      type: "article",
+    // The shared brand card: event covers sit in a private bucket behind signed
+    // URLs that expire, so they cannot be handed to crawlers.
+    openGraph: socialCard({
+      path: `/events/${event.id}`,
       title: event.title,
       description,
-      siteName: SITE_NAME,
-      url: `/events/${event.id}`,
-      // The shared brand card: event covers sit in a private bucket behind
-      // signed URLs that expire, so they cannot be handed to crawlers.
-      images: [{ url: OPEN_GRAPH_IMAGE, width: 1200, height: 630, alt: DEFAULT_TITLE }],
-    },
+      type: "article",
+    }),
     twitter: { card: "summary_large_image", title: event.title, description },
   };
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { DiscoverScreen, type SearchParamsRecord } from "@/components/events/DiscoverScreen";
-import { canonicalPath, discoveryRobots } from "@/lib/seo";
+import { canonicalPath, discoveryRobots, socialCard } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ export async function generateMetadata({
     // tracking parameters are dropped rather than the whole query.
     alternates: { canonical: canonicalPath("/explore", params) },
     robots: discoveryRobots("explore", params),
-    openGraph: { title: "Explore events", description: DESCRIPTION, url: "/explore" },
+    openGraph: socialCard({ path: "/explore", title: "Explore events", description: DESCRIPTION }),
   };
 }
 

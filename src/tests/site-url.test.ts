@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LOCAL_SITE_URL, isLocalOrigin, originFromHeaders, resolveSiteUrl } from "@/lib/site-url";
+import {
+  LOCAL_SITE_URL,
+  PRODUCTION_SITE_URL,
+  canonicalOrigin,
+  isLocalOrigin,
+  originFromHeaders,
+  resolveSiteUrl,
+} from "@/lib/site-url";
 import { buildSitemapEntries } from "@/lib/seo";
 
 const requestState = vi.hoisted(() => ({ headers: new Map<string, string>() }));
@@ -14,8 +21,10 @@ vi.mock("next/headers", () => ({
 }));
 
 const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf8");
-const PRODUCTION = "https://oblee-liart.vercel.app";
-const PRODUCTION_HOST = "oblee-liart.vercel.app";
+const PRODUCTION = "https://www.oblee.online";
+const PRODUCTION_HOST = "www.oblee.online";
+const LEGACY = "https://oblee-liart.vercel.app";
+const LEGACY_HOST = "oblee-liart.vercel.app";
 
 function headers(values: Record<string, string>) {
   return { get: (name: string) => values[name.toLowerCase()] ?? null };
@@ -98,6 +107,97 @@ describe("resolveSiteUrl", () => {
     for (const origin of [PRODUCTION, "https://oblee.com", "https://localhost.example.com"]) {
       expect(isLocalOrigin(origin)).toBe(false);
     }
+  });
+});
+
+describe("official domain", () => {
+  it("is the canonical production origin", () => {
+    expect(PRODUCTION_SITE_URL).toBe(PRODUCTION);
+  });
+
+  it("rewrites the retired Vercel alias wherever it is found", () => {
+    expect(resolveSiteUrl({}, LEGACY)).toBe(PRODUCTION);
+    expect(resolveSiteUrl({ NEXT_PUBLIC_SITE_URL: LEGACY })).toBe(PRODUCTION);
+    expect(resolveSiteUrl({ VERCEL_PROJECT_PRODUCTION_URL: LEGACY_HOST })).toBe(PRODUCTION);
+    expect(resolveSiteUrl({ VERCEL_URL: LEGACY_HOST })).toBe(PRODUCTION);
+    expect(canonicalOrigin(`${LEGACY}/`)).toBe(PRODUCTION);
+  });
+
+  it("rewrites the bare apex to www, because www is the canonical host", () => {
+    expect(canonicalOrigin("https://oblee.online")).toBe(PRODUCTION);
+    expect(canonicalOrigin("http://oblee.online")).toBe(PRODUCTION);
+    expect(resolveSiteUrl({}, "https://oblee.online")).toBe(PRODUCTION);
+  });
+
+  it("leaves previews, unrelated domains and localhost alone", () => {
+    for (const origin of [
+      "https://oblee-git-domain-migration-crownddy.vercel.app",
+      "https://oblee-abc123-crownddy.vercel.app",
+      "https://oblee.com",
+      LOCAL_SITE_URL,
+    ]) {
+      expect(canonicalOrigin(origin)).toBe(origin);
+    }
+  });
+
+  it("never falls back to localhost or the old alias in a production build", () => {
+    expect(resolveSiteUrl({ NODE_ENV: "production" })).toBe(PRODUCTION);
+    expect(resolveSiteUrl({ NODE_ENV: "production" }, LEGACY)).toBe(PRODUCTION);
+  });
+
+  it("serves the official sitemap and robots lines from the retired host", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    vi.stubEnv("VERCEL_URL", "");
+    requestState.headers.clear();
+    requestState.headers.set("host", LEGACY_HOST);
+    requestState.headers.set("x-forwarded-proto", "https");
+    vi.resetModules();
+
+    const { default: sitemap } = await import("@/app/sitemap");
+    const entries = await sitemap();
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      expect(entry.url.startsWith(PRODUCTION)).toBe(true);
+      expect(entry.url).not.toMatch(/localhost|127\.0\.0\.1|oblee-liart/);
+    }
+
+    const { default: robots } = await import("@/app/robots");
+    const rules = await robots();
+    expect(rules.sitemap).toBe(`${PRODUCTION}/sitemap.xml`);
+    expect(rules.host).toBe(PRODUCTION);
+  });
+});
+
+describe("auth redirect origin", () => {
+  const loadGetOrigin = async (values: Record<string, string>) => {
+    requestState.headers.clear();
+    for (const [key, value] of Object.entries(values)) requestState.headers.set(key, value);
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    vi.stubEnv("VERCEL_URL", "");
+    vi.resetModules();
+    const { getOrigin } = await import("@/lib/utils/request");
+    return getOrigin();
+  };
+
+  it("sends confirmation links to the official domain, not the retired alias", async () => {
+    await expect(loadGetOrigin({ origin: LEGACY })).resolves.toBe(PRODUCTION);
+    await expect(loadGetOrigin({ origin: `${LEGACY}/` })).resolves.toBe(PRODUCTION);
+    await expect(
+      loadGetOrigin({ host: LEGACY_HOST, "x-forwarded-host": LEGACY_HOST, "x-forwarded-proto": "https" }),
+    ).resolves.toBe(PRODUCTION);
+  });
+
+  it("keeps preview deployments on their own origin", async () => {
+    await expect(
+      loadGetOrigin({ origin: "https://oblee-git-x-crownddy.vercel.app" }),
+    ).resolves.toBe("https://oblee-git-x-crownddy.vercel.app");
+  });
+
+  it("keeps local development on localhost", async () => {
+    await expect(loadGetOrigin({ origin: LOCAL_SITE_URL })).resolves.toBe(LOCAL_SITE_URL);
+    await expect(loadGetOrigin({ host: "localhost:3000" })).resolves.toBe(LOCAL_SITE_URL);
   });
 });
 
