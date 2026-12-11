@@ -15,7 +15,7 @@ export function BrandLogo({
   priority = false,
   className,
 }: {
-  variant?: "header" | "splash";
+  variant?: "header" | "splash" | "cover";
   alt?: string;
   priority?: boolean;
   className?: string;

@@ -225,6 +225,31 @@ describe("RSVP contact method", () => {
   });
 });
 
+describe("gradient cover preview", () => {
+  it("brands the Oblee cover art with the mark and the event name", () => {
+    renderWizard();
+    fillBasics();
+    next();
+
+    fireEvent.click(screen.getByRole("button", { name: /use oblee cover art/i }));
+
+    expect(document.querySelector(".pvw .gcover-title")?.textContent).toBe("Lagos Rooftop Party");
+    expect(document.querySelector(".pvw .gcover-mark img")?.getAttribute("src")).toBe("/brand/oblee-logo.png");
+  });
+
+  it("drops the branding when the organiser removes the cover", () => {
+    renderWizard();
+    fillBasics();
+    next();
+
+    fireEvent.click(screen.getByRole("button", { name: /use oblee cover art/i }));
+    expect(document.querySelector(".pvw .gcover")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /^remove$/i }));
+    expect(document.querySelector(".pvw")).toBeNull();
+  });
+});
+
 describe("event publish recovery", () => {
   it("does not resubmit after an uncertain publish", async () => {
     vi.mocked(createEventAction).mockRejectedValueOnce(new Error("network down"));

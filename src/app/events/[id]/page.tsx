@@ -16,7 +16,9 @@ import { getEventForViewer } from "@/lib/services/events";
 import { eventJsonLd, eventMetadata, serializeJsonLd } from "@/lib/seo";
 import { getSiteUrl } from "@/lib/site-url.server";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { coverStyle } from "@/lib/utils/events";
+import { GradientCoverArt } from "@/components/events/GradientCoverArt";
+import { cn } from "@/lib/utils/cn";
+import { coverStyle, isGradientCover } from "@/lib/utils/events";
 import { contactLink, contactText, directionsUrl, formatEventDate, formatTime } from "@/lib/utils/format";
 import { CONTACT_COLORS, CONTACT_ICONS } from "@/lib/constants";
 
@@ -46,7 +48,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
     <div className="page">
       {structuredData ? <JsonLd data={serializeJsonLd(structuredData)} /> : null}
       <div className="body">
-        <div className="hero" style={coverStyle(event)}>
+        <div className={cn("hero", isGradientCover(event) && "hero--cover")} style={coverStyle(event)}>
           <div className="t">
             <BackButton />
             <span>
@@ -54,12 +56,16 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
               <ShareButton title={event.title} path={`/events/${event.id}`} />
             </span>
           </div>
-          <div>
-            <span className="tg" style={{ "--t": categoryColor(event.category) } as React.CSSProperties}>
-              {categoryLabel(event.category)}
-            </span>
-            <h1>{event.title}</h1>
-          </div>
+          {isGradientCover(event) ? (
+            <GradientCoverArt title={event.title} heading />
+          ) : (
+            <div>
+              <span className="tg" style={{ "--t": categoryColor(event.category) } as React.CSSProperties}>
+                {categoryLabel(event.category)}
+              </span>
+              <h1>{event.title}</h1>
+            </div>
+          )}
         </div>
 
         <div className="sh">
