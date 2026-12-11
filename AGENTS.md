@@ -57,8 +57,9 @@ Access rules:
   and the wizard previews) puts the supplied `BrandLogo` on a light plate near the top and centres
   the event name, with the type stepping down for medium and long names. The gradient hero is
   taller (`.hero--cover`) so the name can run large without crowding the mark. `coverStyle()` still
-  owns the gradient, and cards keep their own composition, so an uploaded image never renders the
-  poster.
+  owns the gradient, and cards keep their own composition: a 108px card has no room for the mark
+  (it collides with the price pill), so the poster and the mark stay off cards and carousel slides.
+  An uploaded image never renders the poster.
 - Cards show no status badge: `event_status` only has published/archived/removed, discovery never
   returns the latter two, and the organiser archive tab labels archived events itself.
 - Discovery filtering is built by `buildDiscoveryQuery()` in `src/lib/utils/discovery.ts` and is

@@ -196,6 +196,18 @@ describe("event card accessibility", () => {
   });
 });
 
+describe("event card cover", () => {
+  it("keeps its own composition for gradient events", () => {
+    const { container } = renderCard(summary());
+
+    expect(container.querySelector(".pc")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Detty Rave" })).toBeInTheDocument();
+    // The poster is a detail-page treatment; a 108px card has no room for it.
+    expect(container.querySelector(".gcover")).toBeNull();
+    expect(container.querySelector(".gcover-mark")).toBeNull();
+  });
+});
+
 describe("demo cards carry real card data", () => {
   it("has both free and priced events with known prices", () => {
     const events = demoEventSummaries(NOW);
