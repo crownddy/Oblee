@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { GradientCoverArt } from "@/components/events/GradientCoverArt";
 import { categoryColor, categoryLabel } from "@/lib/constants";
 import type { EventSummary } from "@/lib/types/domain";
-import { coverStyle } from "@/lib/utils/events";
+import { coverStyle, isGradientCover } from "@/lib/utils/events";
 import { carouselDateLabel, formatDateParts, formatTime } from "@/lib/utils/format";
 
 export function FeaturedCarousel({ events }: { events: EventSummary[] }) {
@@ -109,9 +110,13 @@ export function FeaturedCarousel({ events }: { events: EventSummary[] }) {
               onClick={() => onCardClick(position)}
             >
               <i className="hat" aria-hidden="true" />
-              <span className="tg" style={{ "--t": categoryColor(event.category) } as React.CSSProperties}>
-                {categoryLabel(event.category)}
-              </span>
+              {isGradientCover(event) ? (
+                <GradientCoverArt title={event.title} compact />
+              ) : (
+                <span className="tg" style={{ "--t": categoryColor(event.category) } as React.CSSProperties}>
+                  {categoryLabel(event.category)}
+                </span>
+              )}
               <b>{event.startsAt ? parts.day : ""}</b>
               <small>{carouselDateLabel(event.startsAt, event.timezone) === "Tonight" ? "TONIGHT" : parts.month}</small>
             </div>

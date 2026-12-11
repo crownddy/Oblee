@@ -156,6 +156,45 @@ describe("one slide renders the carousel", () => {
   });
 });
 
+describe("carousel covers", () => {
+  it("renders the branded poster on a gradient slide", () => {
+    const { container } = render(
+      <FeaturedCarousel events={[event("a", { title: "Afro Vibes Night" })]} />,
+    );
+
+    const poster = container.querySelector(".czs .gcover");
+    expect(poster).toBeInTheDocument();
+    expect(poster?.querySelector(".gcover-mark img")?.getAttribute("src")).toBe("/brand/oblee-logo.png");
+    expect(poster?.querySelector(".gcover-title")?.textContent).toBe("Afro Vibes Night");
+  });
+
+  it("leaves an uploaded cover image untouched", () => {
+    const { container } = render(
+      <FeaturedCarousel
+        events={[event("a", { title: "Afro Vibes Night", heroImageUrl: "https://cdn.example/cover.jpg" })]}
+      />,
+    );
+
+    const slide = container.querySelector(".czs");
+    expect(slide?.getAttribute("style")).toContain("https://cdn.example/cover.jpg");
+    expect(slide?.querySelector(".gcover")).toBeNull();
+    expect(slide?.querySelector(".tg")?.textContent).toBe("Music");
+  });
+
+  it("keeps the category chip off gradient slides so the mark has the top edge", () => {
+    const { container } = render(<FeaturedCarousel events={[event("a")]} />);
+
+    expect(container.querySelector(".czs .gcover")).toBeInTheDocument();
+    expect(container.querySelector(".czs .tg")).toBeNull();
+  });
+
+  it("positions the poster as an absolute layer inside the slide", () => {
+    const css = readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
+
+    expect(css).toMatch(/\.czs > \.gcover \{[^}]*position: absolute/);
+  });
+});
+
 describe("featured query eligibility", () => {
   it("filters published public events, not just archived ones", () => {
     expect(FEATURED_ELIGIBILITY_FILTERS.map((filter) => ({ ...filter }))).toEqual([

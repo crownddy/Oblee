@@ -53,13 +53,14 @@ Access rules:
 - RSVP is optional. The wizard's `None` choice stores `contacts: []`, `eventInputSchema` accepts
   an empty list, and the event page renders "No RSVP needed — just turn up." with no contact
   buttons. WhatsApp, call and email contacts keep the same validation when one is added.
-- Gradient covers are branded, photo covers are not. `GradientCoverArt` (used by the event hero
-  and the wizard previews) puts the supplied `BrandLogo` on a light plate near the top and centres
-  the event name, with the type stepping down for medium and long names. The gradient hero is
+- Gradient covers are branded, photo covers are not. `GradientCoverArt` (the event hero, the wizard
+  previews and the carousel slides) puts the supplied `BrandLogo` on a light plate near the top and
+  centres the event name, with the type stepping down for medium and long names. The gradient hero is
   taller (`.hero--cover`) so the name can run large without crowding the mark. `coverStyle()` still
-  owns the gradient, and cards keep their own composition: a 108px card has no room for the mark
-  (it collides with the price pill), so the poster and the mark stay off cards and carousel slides.
-  An uploaded image never renders the poster.
+  owns the gradient. Carousel slides pass `compact` and drop their category chip, because the mark
+  takes the top edge; `.czs > .gcover` keeps the poster absolute inside the slide's flex column.
+  Cards keep their own composition: a 108px tile has no room for the mark, which collides with the
+  price pill, so the poster stays off cards. An uploaded image never renders the poster.
 - Cards show no status badge: `event_status` only has published/archived/removed, discovery never
   returns the latter two, and the organiser archive tab labels archived events itself.
 - Discovery filtering is built by `buildDiscoveryQuery()` in `src/lib/utils/discovery.ts` and is
