@@ -17,6 +17,7 @@ import { eventJsonLd, eventMetadata, serializeJsonLd } from "@/lib/seo";
 import { getSiteUrl } from "@/lib/site-url.server";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { GradientCoverArt } from "@/components/events/GradientCoverArt";
+import { FlyerPreview } from "@/components/events/FlyerPreview";
 import { cn } from "@/lib/utils/cn";
 import { coverStyle, isGradientCover } from "@/lib/utils/events";
 import { contactLink, contactText, directionsUrl, formatEventDate, formatTime } from "@/lib/utils/format";
@@ -49,6 +50,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       {structuredData ? <JsonLd data={serializeJsonLd(structuredData)} /> : null}
       <div className="body">
         <div className={cn("hero", isGradientCover(event) && "hero--cover")} style={coverStyle(event)}>
+          <FlyerPreview src={event.heroImageUrl} alt={event.title} />
           <div className="t">
             <BackButton />
             <span>
