@@ -76,6 +76,9 @@ export default async function SettingsPage() {
               Oblee is an African event and party discovery platform. Attendees find events, save favourites and see
               where to enjoy them. Organisers publish and manage their own events.
             </p>
+            <Link className="link" href="/about" style={{ display: "inline-block", marginTop: 8, fontSize: 12.5 }}>
+              More about Oblee and our official accounts
+            </Link>
           </div>
 
           <div className="sec">

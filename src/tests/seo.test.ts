@@ -260,6 +260,7 @@ describe("sitemap", () => {
     expect(urls).toEqual([
       `${SITE}/`,
       `${SITE}/explore`,
+      `${SITE}/about`,
       `${SITE}/privacy`,
       `${SITE}/terms`,
       `${SITE}/events/5f0f0f0f-0000-4000-8000-000000000001`,
